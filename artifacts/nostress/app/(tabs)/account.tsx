@@ -703,7 +703,7 @@ export default function AccountScreen() {
       )}
 
       {/* ── Partner status card ────────────────────────────────────────────── */}
-      {isPartner && user.partnerStatus && (
+      {isPartner && !!user.partnerStatus && (
         <View style={styles.partnerCard}>
           <View style={styles.partnerCardRow}>
             <Ionicons name="briefcase-outline" size={16} color={C.textMuted} />
@@ -1023,7 +1023,7 @@ export default function AccountScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowLabel}>{fr ? "Alertes de proximité" : "Nearby alerts"}</Text>
-                {selectedCity && nearbyEventsCount > 0 && locationNotificationsEnabled && (
+                {!!selectedCity && nearbyEventsCount > 0 && locationNotificationsEnabled && (
                   <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: C.lavender, marginTop: 1 }}>
                     {fr
                       ? `${nearbyEventsCount} événement${nearbyEventsCount > 1 ? "s" : ""} à ${selectedCity}`

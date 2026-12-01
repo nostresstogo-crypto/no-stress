@@ -70,7 +70,12 @@ export function dismissAndReplace(href: Href) {
  * Stack after:  [(tabs)]
  */
 export function dismissAllAndGoHome() {
-  (router as any).dismissAll?.();
+  if (router.canDismiss()) {
+    router.dismissAll();
+  } else {
+    // Direct links can open an auth screen without a previous stack entry.
+    router.replace("/(tabs)");
+  }
 }
 
 /**

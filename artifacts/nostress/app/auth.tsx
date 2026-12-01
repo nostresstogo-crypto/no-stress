@@ -37,8 +37,8 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
-import { dismissAndReplace } from "@/lib/navigation";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { dismissAndReplace, dismissAllAndGoHome } from "@/lib/navigation";
 
 import type { ColorPalette } from "@/constants/colors";
 import { useT, useApp, useColors } from "@/context/AppContext";
@@ -508,16 +508,15 @@ export default function AuthScreen() {
   const [fieldErrors,    setFieldErrors]    = useState<Record<string, string>>({});
   const [emailExistsHint, setEmailExistsHint] = useState(false);
 
-  // ── Auto-dismiss quand la connexion réussit ───────────────────
-  // On surveille `user` depuis le contexte. Quand il passe de null à non-null
-  // PENDANT cette session (pas au montage initial), React a déjà committé
-  // l'update — (tabs) a le bon état auth — on peut dismiss proprement.
-  const userOnMount = useRef(user);
-  useEffect(() => {
-    if (user && !userOnMount.current) {
-      router.dismiss();
-    }
-  }, [user]);
+  // Only this screen's successful login may finish its navigation. In
+  // particular, OTP can update `user` while auth is still mounted underneath:
+  // that must not pop the verification screen or dispatch a second dismissal.
+  const pendingLoginUserId = useRef<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (!user || pendingLoginUserId.current !== String(user.id)) return;
+    pendingLoginUserId.current = null;
+    dismissAllAndGoHome();
+  }, [user]));
 
   // Refs
   const scrollRef       = useRef<ScrollView>(null);
@@ -668,19 +667,20 @@ export default function AuthScreen() {
       const { token, refreshToken, user: apiUser } = data;
       const normalizedUser = apiUser?.profileImage && !apiUser.avatarUrl ? { ...apiUser, avatarUrl: apiUser.profileImage } : apiUser;
       await setSession(token, refreshToken || null);
+      Keyboard.dismiss();
+      pendingLoginUserId.current = String(normalizedUser.id);
       await setUser(normalizedUser);
       if (apiUser.role === "structure" && apiUser.partnerStatus === "approved") {
         addNotification({ title: "Welcome back!", titleFr: "Bon retour !", body: "Your partner account is active.", bodyFr: "Votre compte partenaire est actif." });
       }
     } catch {
+      pendingLoginUserId.current = null;
       setGlobalError(lang === "fr" ? "Erreur réseau. Vérifiez votre connexion." : "Network error. Check your connection.");
       setLoading(false);
       return;
     }
     setLoading(false);
-    Keyboard.dismiss();
-    // Navigation handled by the useEffect watching `user` above —
-    // it fires after React commits the setUser() state update.
+    // The focused, one-shot effect above runs after React commits the user.
   }
 
   async function handleUserRegister() {

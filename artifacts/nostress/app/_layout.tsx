@@ -18,6 +18,7 @@ import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Platform,
   StyleSheet,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -36,6 +37,9 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 
 initSentry();
 SplashScreen.preventAutoHideAsync();
+
+// Keep tabs underneath auth, including when opening a sign-in deep link.
+export const unstable_settings = { initialRouteName: "(tabs)" };
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,7 +83,13 @@ function RootLayoutNav() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="event/[id]" options={{ headerShown: false, presentation: "card" }} />
-        <Stack.Screen name="auth" options={{ headerShown: false, presentation: "modal" }} />
+        <Stack.Screen name="auth" options={{
+          headerShown: false,
+          // Android's native modal teardown can leave the underlying screen
+          // detached after sign-in. Keep auth in the normal stack instead.
+          presentation: Platform.OS === "android" ? "card" : "modal",
+          ...(Platform.OS === "android" ? { animation: "none" as const } : {}),
+        }} />
         <Stack.Screen name="create-event" options={{ headerShown: false, presentation: "modal" }} />
         <Stack.Screen name="venue/[id]" options={{ headerShown: false, presentation: "card" }} />
         <Stack.Screen name="legal/terms" options={{ headerShown: false, presentation: "card" }} />
