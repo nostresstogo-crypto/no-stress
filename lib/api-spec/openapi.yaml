@@ -255,12 +255,28 @@ paths:
             schema:
               $ref: "#/components/schemas/RegisterRequest"
       responses:
-        "201":
-          description: Registration successful
+        "200":
+          description: Verification code resent after checking the original password
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AuthResponse"
+                $ref: "#/components/schemas/PendingVerificationResponse"
+        "201":
+          description: Account created; email verification required before a session is issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingVerificationResponse"
+        "409":
+          description: Email already registered; log in or reset the original password
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: string
 
   /tickets:
     post:
@@ -807,6 +823,17 @@ components:
         - lastName
         - country
         - gender
+
+    PendingVerificationResponse:
+      type: object
+      required: [pendingVerification, email, message]
+      properties:
+        pendingVerification:
+          type: boolean
+        email:
+          type: string
+        message:
+          type: string
 
     AuthResponse:
       type: object

@@ -276,10 +276,20 @@ router.post("/auth/register", registerLimiter, async (req, res) => {
     return res.status(400).json({ error: "Le mot de passe doit contenir au moins 8 caractères, avec lettres et chiffres." });
   }
   const name = fullName;
-  const [existingUser] = await db.select({ id: usersTable.id, emailVerified: usersTable.emailVerified }).from(usersTable).where(eq(usersTable.email, email));
+  const [existingUser] = await db.select({
+    id: usersTable.id,
+    emailVerified: usersTable.emailVerified,
+    passwordHash: usersTable.passwordHash,
+  }).from(usersTable).where(eq(usersTable.email, email));
   if (existingUser) {
-    // Allow re-trigger of OTP if account exists but isn't verified yet
+    // Resuming registration must not silently accept a new password while
+    // keeping the old hash. Never change credentials before proving ownership.
     if (!existingUser.emailVerified) {
+      if (!await verifyPassword(password, existingUser.passwordHash)) {
+        return res.status(409).json({
+          error: "Une inscription existe déjà avec cet email. Connectez-vous avec le mot de passe initial ou utilisez « Mot de passe oublié ».",
+        });
+      }
       const code = generateVerificationCode();
       await db
         .update(usersTable)

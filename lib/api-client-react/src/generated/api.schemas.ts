@@ -180,6 +180,12 @@ export interface RegisterRequest {
   phone?: string;
 }
 
+export interface PendingVerificationResponse {
+  pendingVerification: boolean;
+  email: string;
+  message: string;
+}
+
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
 
 export const UserRole = {
@@ -291,4 +297,8 @@ export type GetEventsParams = {
 export type GetVenuesParams = {
   city?: string;
   type?: string;
+};
+
+export type Register409 = {
+  error: string;
 };

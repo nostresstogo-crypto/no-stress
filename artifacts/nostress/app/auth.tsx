@@ -671,8 +671,8 @@ export default function AuthScreen() {
       }
       const { token, refreshToken, user: apiUser } = data;
       const normalizedUser = apiUser?.profileImage && !apiUser.avatarUrl ? { ...apiUser, avatarUrl: apiUser.profileImage } : apiUser;
-      await setUser(normalizedUser);
       await setSession(token, refreshToken || null);
+      await setUser(normalizedUser);
       if (apiUser.role === "structure" && apiUser.partnerStatus === "approved") {
         addNotification({ title: "Welcome back!", titleFr: "Bon retour !", body: "Your partner account is active.", bodyFr: "Votre compte partenaire est actif." });
       }
@@ -705,7 +705,7 @@ export default function AuthScreen() {
       if (!res.ok) {
         if (res.status === 409) {
           setEmailExistsHint(true);
-          setFieldErrors(e => ({ ...e, email: lang === "fr" ? "Un compte existe déjà avec cet email." : "An account already exists with this email." }));
+          setFieldErrors(e => ({ ...e, email: data?.error || (lang === "fr" ? "Un compte existe déjà avec cet email." : "An account already exists with this email.") }));
           setLoading(false); return;
         }
         setGlobalError(data?.error || (lang === "fr" ? "Erreur lors de l'inscription." : "Registration error."));

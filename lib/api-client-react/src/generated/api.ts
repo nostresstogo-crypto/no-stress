@@ -33,7 +33,9 @@ import type {
   OpenaiError,
   OpenaiMessage,
   OpenaiMessageInput,
+  PendingVerificationResponse,
   PurchaseTicketRequest,
+  Register409,
   RegisterRequest,
   SubscriptionPlansResponse,
   TicketPurchaseResponse,
@@ -994,8 +996,8 @@ export const getRegisterUrl = () => {
 export const register = async (
   registerRequest: RegisterRequest,
   options?: RequestInit,
-): Promise<AuthResponse> => {
-  return customFetch<AuthResponse>(getRegisterUrl(), {
+): Promise<PendingVerificationResponse> => {
+  return customFetch<PendingVerificationResponse>(getRegisterUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -1004,7 +1006,7 @@ export const register = async (
 };
 
 export const getRegisterMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Register409>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1045,13 +1047,13 @@ export type RegisterMutationResult = NonNullable<
   Awaited<ReturnType<typeof register>>
 >;
 export type RegisterMutationBody = BodyType<RegisterRequest>;
-export type RegisterMutationError = ErrorType<unknown>;
+export type RegisterMutationError = ErrorType<Register409>;
 
 /**
  * @summary Register
  */
 export const useRegister = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<Register409>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<

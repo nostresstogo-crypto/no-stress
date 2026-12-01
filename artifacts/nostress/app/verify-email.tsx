@@ -210,8 +210,8 @@ export default function VerifyEmailScreen() {
 
       // ── Success ──
       if (role === "partner") {
-        if (data.user)  await setUser(data.user);
         if (data.token) await setSession(data.token, data.refreshToken || null);
+        if (data.user)  await setUser(data.user);
         addNotification({
           title: "Account activated",   titleFr: "Compte activé",
           body:  "Your partner account is now active. Your venue is pending review.",
@@ -220,8 +220,8 @@ export default function VerifyEmailScreen() {
         triggerSuccess("success-partner");
         setTimeout(() => dismissAllAndGoHome(), 2000);
       } else {
-        if (data.user)  await setUser(data.user);
         if (data.token) await setSession(data.token, data.refreshToken || null);
+        if (data.user)  await setUser(data.user);
         triggerSuccess("success-user");
         setTimeout(() => dismissAllAndGoHome(), 2000);
       }

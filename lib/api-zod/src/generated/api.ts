@@ -362,6 +362,12 @@ export const RegisterBody = zod.object({
   phone: zod.string().optional(),
 });
 
+export const RegisterResponse = zod.object({
+  pendingVerification: zod.boolean(),
+  email: zod.string(),
+  message: zod.string(),
+});
+
 /**
  * @summary Purchase a ticket
  */

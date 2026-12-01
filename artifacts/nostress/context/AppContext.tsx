@@ -21,6 +21,7 @@ import {
   updateNearbyAlertsContext,
 } from "@/lib/nearbyAlerts";
 import { API_BASE } from "@/lib/apiBase";
+import { createSessionClient } from "@/lib/sessionClient";
 
 export interface ApiEvent {
   id: string | number;
@@ -208,7 +209,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [refreshToken, setRefreshTokenState] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null);
   const refreshRef = useRef<string | null>(null);
-  const refreshInflight = useRef<Promise<string | null> | null>(null);
+  const sessionEpochRef = useRef(0);
   const logoutRef = useRef<(() => Promise<void>) | null>(null);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [favoriteVenues, setFavoriteVenues] = useState<string[]>([]);
@@ -382,6 +383,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setToken = useCallback(async (t: string | null) => {
+    sessionEpochRef.current += 1;
     setTokenState(t);
     tokenRef.current = t;
     if (t) await AsyncStorage.setItem(KEYS.token, t);
@@ -389,13 +391,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setRefreshToken = useCallback(async (rt: string | null) => {
+    sessionEpochRef.current += 1;
     setRefreshTokenState(rt);
     refreshRef.current = rt;
     if (rt) await AsyncStorage.setItem(KEYS.refreshToken, rt);
     else await AsyncStorage.removeItem(KEYS.refreshToken);
   }, []);
 
-  const setSession = useCallback(async (t: string | null, rt: string | null) => {
+  const writeSession = useCallback(async (t: string | null, rt: string | null) => {
     setTokenState(t);
     setRefreshTokenState(rt);
     tokenRef.current = t;
@@ -406,55 +409,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await Promise.all(ops);
   }, []);
 
-  const refreshAccessToken = useCallback(async (): Promise<string | null> => {
-    if (refreshInflight.current) return refreshInflight.current;
-    const rt = refreshRef.current;
-    if (!rt) return null;
-    refreshInflight.current = (async () => {
-      try {
-        const r = await fetch(`${API_BASE}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refreshToken: rt }),
-        });
-        if (!r.ok) {
-          await setSession(null, null);
-          setUserState(null);
-          await AsyncStorage.removeItem(KEYS.user);
-          return null;
-        }
-        const data = await r.json();
-        await setSession(data.token, data.refreshToken);
-        return data.token as string;
-      } catch {
-        return null;
-      } finally {
-        refreshInflight.current = null;
-      }
-    })();
-    return refreshInflight.current;
-  }, [setSession]);
+  const setSession = useCallback(async (t: string | null, rt: string | null) => {
+    // Explicit login / OTP / logout creates a new session boundary. Token
+    // rotation uses writeSession directly, preserving this boundary.
+    sessionEpochRef.current += 1;
+    await writeSession(t, rt);
+  }, [writeSession]);
 
-  const authFetch = useCallback(async (url: string, init: RequestInit = {}): Promise<Response> => {
-    const buildHeaders = (t: string | null): HeadersInit => {
-      const h: Record<string, string> = { ...(init.headers as any) };
-      if (t) h["Authorization"] = `Bearer ${t}`;
-      return h;
-    };
-    let res = await fetch(url, { ...init, headers: buildHeaders(tokenRef.current) });
-    if (res.status !== 401) return res;
-    if (!refreshRef.current) {
-      await logoutRef.current?.();
-      return res;
-    }
-    const newToken = await refreshAccessToken();
-    if (!newToken) return res;
-    res = await fetch(url, { ...init, headers: buildHeaders(newToken) });
-    if (res.status === 401) {
-      await logoutRef.current?.();
-    }
-    return res;
-  }, [refreshAccessToken]);
+  const authFetch = useMemo(() => createSessionClient({
+    apiBase: API_BASE,
+    getSession: () => ({
+      epoch: sessionEpochRef.current,
+      token: tokenRef.current,
+      refreshToken: refreshRef.current,
+    }),
+    saveRefreshedSession: writeSession,
+    clearSession: async () => { await logoutRef.current?.(); },
+  }), [writeSession]);
 
   const persistFavorites = useCallback(async (
     type: "event" | "venue",
@@ -727,6 +698,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [authFetch]);
 
   const logout = useCallback(async () => {
+    sessionEpochRef.current += 1;
     const rt = refreshRef.current;
     if (rt) {
       fetch(`${API_BASE}/auth/logout`, {
