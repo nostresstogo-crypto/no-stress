@@ -340,7 +340,9 @@ router.delete("/partners/me/favorites", requireAuth, async (req: any, res) => {
 // ── Partner stats (real data only) ─────────────────────────────────────────
 router.get("/partners/me/stats", requireAuth, async (req: any, res) => {
   const partnerId = partnerIdFromAuth(req.auth);
-  if (!partnerId) return res.status(401).json({ error: "Non autorisé." });
+  // Authentication already succeeded. A user account lacks permission; its
+  // credentials are not expired and must not trigger refresh / logout.
+  if (!partnerId) return res.status(403).json({ error: "Réservé aux partenaires." });
 
   // Collect IDs of all events belonging to this partner
   const partnerEvents = await db

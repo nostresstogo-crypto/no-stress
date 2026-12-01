@@ -33,6 +33,7 @@ import type {
   OpenaiError,
   OpenaiMessage,
   OpenaiMessageInput,
+  PartnerReviewStats,
   PendingVerificationResponse,
   PurchaseTicketRequest,
   Register409,
@@ -985,6 +986,81 @@ export const useLogin = <
 > => {
   return useMutation(getLoginMutationOptions(options));
 };
+
+/**
+ * @summary Get the authenticated partner's review statistics
+ */
+export const getGetPartnerStatsUrl = () => {
+  return `/api/partners/me/stats`;
+};
+
+export const getPartnerStats = async (
+  options?: RequestInit,
+): Promise<PartnerReviewStats> => {
+  return customFetch<PartnerReviewStats>(getGetPartnerStatsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetPartnerStatsQueryKey = () => {
+  return [`/api/partners/me/stats`] as const;
+};
+
+export const getGetPartnerStatsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPartnerStats>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getPartnerStats>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetPartnerStatsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerStats>>> = ({
+    signal,
+  }) => getPartnerStats({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPartnerStats>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetPartnerStatsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPartnerStats>>
+>;
+export type GetPartnerStatsQueryError = ErrorType<void>;
+
+/**
+ * @summary Get the authenticated partner's review statistics
+ */
+
+export function useGetPartnerStats<
+  TData = Awaited<ReturnType<typeof getPartnerStats>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getPartnerStats>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetPartnerStatsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Register

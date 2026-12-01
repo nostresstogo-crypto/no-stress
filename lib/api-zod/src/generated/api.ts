@@ -348,6 +348,14 @@ export const LoginResponse = zod.object({
 });
 
 /**
+ * @summary Get the authenticated partner's review statistics
+ */
+export const GetPartnerStatsResponse = zod.object({
+  reviewCount: zod.number(),
+  averageRating: zod.number().nullable(),
+});
+
+/**
  * @summary Register
  */
 export const RegisterBody = zod.object({

@@ -79,14 +79,17 @@ export default function DashboardScreen() {
   const [partnerStats, setPartnerStats] = useState<{ reviewCount: number; averageRating: number | null } | null>(null);
 
   const loadPartnerStats = useCallback(async () => {
-    if (!token) return;
+    if (!token || user?.role !== "structure") {
+      setPartnerStats(null);
+      return;
+    }
     try {
       const r = await authFetch(`${API_BASE}/partners/me/stats`);
       if (!r.ok) return;
       const data = await r.json();
       setPartnerStats({ reviewCount: data.reviewCount ?? 0, averageRating: data.averageRating ?? null });
     } catch {}
-  }, [authFetch, token]);
+  }, [authFetch, token, user?.role]);
 
   useEffect(() => { loadPartnerStats(); }, [loadPartnerStats]);
   useFocusEffect(useCallback(() => { loadPartnerStats(); }, [loadPartnerStats]));
@@ -144,11 +147,14 @@ export default function DashboardScreen() {
   // ─────────────────────────────────────────────────────────────────────────
 
   const loadMyVenues = useCallback(async () => {
+    if (!token || user?.role !== "structure") {
+      setMyVenues([]);
+      return;
+    }
     try {
       const cached = await AsyncStorage.getItem(NS_MY_VENUES_KEY);
       if (cached) setMyVenues(JSON.parse(cached));
     } catch {}
-    if (!token) return;
     try {
       const r = await authFetch(`${API_BASE}/partners/me/venues`);
       if (!r.ok) return;
@@ -174,7 +180,7 @@ export default function DashboardScreen() {
       setMyVenues(mapped);
       AsyncStorage.setItem(NS_MY_VENUES_KEY, JSON.stringify(mapped)).catch(() => {});
     } catch {}
-  }, [authFetch, token]);
+  }, [authFetch, token, user?.role]);
 
   useEffect(() => { loadMyVenues(); }, [loadMyVenues]);
   useFocusEffect(useCallback(() => { loadMyVenues(); }, [loadMyVenues]));

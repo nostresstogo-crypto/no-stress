@@ -163,3 +163,15 @@ test("a failed retry of the current session clears invalid credentials", async (
   assert.equal((await h.client("/data")).status, 401);
   assert.equal(h.clears, 1);
 });
+
+test("partner-only endpoint returning 403 never refreshes or logs out a user", async () => {
+  let calls = 0;
+  const h = harness(async () => {
+    calls++;
+    return new Response("{}", { status: 403 });
+  });
+  assert.equal((await h.client("/partners/me/stats")).status, 403);
+  assert.equal(calls, 1);
+  assert.equal(h.clears, 0);
+  assert.equal(h.session.token, "access-1");
+});

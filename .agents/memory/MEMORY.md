@@ -3,3 +3,4 @@
 - [modal-navigation-android](modal-navigation-android.md) — auth modal dismiss patterns on Android new arch; useEffect approach for login, push-from-modal for registration.
 - [eas-update-env-vars](eas-update-env-vars.md) — EXPO_PUBLIC_* vars must be set at eas update time; use scripts/eas-update.js wrapper.
 - [Reprise d’inscription](registration-credentials.md) — conserver le mot de passe initial ou passer par la récupération, jamais le remplacer sur simple réinscription.
+- [Accès refusé et session](auth-permission-semantics.md) — un refus de rôle doit répondre 403, pas 401 : sinon un utilisateur connecté peut être déconnecté.

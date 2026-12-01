@@ -180,6 +180,12 @@ export interface RegisterRequest {
   phone?: string;
 }
 
+export interface PartnerReviewStats {
+  reviewCount: number;
+  /** @nullable */
+  averageRating: number | null;
+}
+
 export interface PendingVerificationResponse {
   pendingVerification: boolean;
   email: string;

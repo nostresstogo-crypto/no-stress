@@ -243,6 +243,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
 
+  /partners/me/stats:
+    get:
+      operationId: getPartnerStats
+      tags: [partners]
+      summary: Get the authenticated partner's review statistics
+      responses:
+        "200":
+          description: Partner review statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartnerReviewStats"
+        "401":
+          description: Missing or invalid authentication token
+        "403":
+          description: Authenticated account is not a partner; the session remains valid
+
   /auth/register:
     post:
       operationId: register
@@ -823,6 +840,15 @@ components:
         - lastName
         - country
         - gender
+
+    PartnerReviewStats:
+      type: object
+      required: [reviewCount, averageRating]
+      properties:
+        reviewCount:
+          type: integer
+        averageRating:
+          type: [number, "null"]
 
     PendingVerificationResponse:
       type: object
