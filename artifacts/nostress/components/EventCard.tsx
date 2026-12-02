@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useT, useApp, useColors } from "@/context/AppContext";
 import { ColorPalette } from "@/constants/colors";
 import { formatDateLocalized } from "@/lib/formatDate";
@@ -44,7 +45,7 @@ interface Event {
   ticketTypes?: TicketType[];
 }
 
-export type EventCardVariant = "default" | "horizontal" | "homeCompact";
+export type EventCardVariant = "default" | "horizontal" | "homeCompact" | "homePoster";
 
 interface EventCardProps {
   event: Event;
@@ -52,6 +53,14 @@ interface EventCardProps {
   /** @deprecated Use variant="horizontal" instead */
   horizontal?: boolean;
   variant?: EventCardVariant;
+  /** Distance in km, shown on homePoster only when provided (0 is valid). */
+  distanceKm?: number | null;
+  testID?: string;
+}
+
+function formatDistance(km: number): string {
+  if (km < 1) return `${Math.max(0, Math.round(km * 1000))} m`;
+  return `${km < 10 ? km.toFixed(1).replace(".0", "") : Math.round(km)} km`;
 }
 
 function makeStyles(C: ColorPalette) {
@@ -87,19 +96,21 @@ function makeStyles(C: ColorPalette) {
     footer: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
     price: { fontSize: 14, fontFamily: "Inter_700Bold", color: C.gold },
 
-    // ── homeCompact ───────────────────────────────────────────────────────
+    // ── homeCompact (no white surface) ─────────────────────────────────────
     compactCard: {
-      backgroundColor: C.card,
-      borderRadius: 14,
-      overflow: "hidden",
-      borderWidth: 1,
-      borderColor: C.border,
       flexDirection: "row",
       alignItems: "center",
-      marginBottom: 10,
-      minHeight: 80,
+      marginBottom: 14,
+      minHeight: 76,
+      gap: 12,
     },
-    compactImg: { width: 80, height: 80 },
+    compactImg: {
+      width: 76,
+      height: 76,
+      borderRadius: 14,
+      overflow: "hidden",
+      backgroundColor: C.card2,
+    },
     compactImgPlaceholder: {
       backgroundColor: C.card2,
       alignItems: "center",
@@ -107,37 +118,134 @@ function makeStyles(C: ColorPalette) {
     },
     compactCatBadge: {
       position: "absolute",
-      top: 6,
-      left: 6,
-      backgroundColor: "rgba(0,0,0,0.5)",
-      borderRadius: 8,
-      paddingHorizontal: 5,
-      paddingVertical: 2,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingHorizontal: 6,
+      paddingTop: 10,
+      paddingBottom: 4,
     },
     compactCatText: {
-      fontFamily: Fonts.semiBold,
+      fontFamily: Fonts.bold,
       fontSize: 8,
-      color: "#fff",
-      letterSpacing: LetterSpacing.widest,
+      color: C.white,
+      letterSpacing: LetterSpacing.wider,
     },
-    compactInfo: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, gap: 3 },
+    compactInfo: {
+      flex: 1,
+      paddingVertical: 4,
+      gap: 4,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: C.border,
+      alignSelf: "stretch",
+      justifyContent: "center",
+    },
     compactTitle: {
+      fontFamily: Fonts.bold,
+      fontSize: FontSize.base,
+      color: C.text,
+      lineHeight: FontSize.base * 1.3,
+      letterSpacing: LetterSpacing.tight,
+    },
+    compactRow: { flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" },
+    compactDateText: { fontFamily: Fonts.semiBold, fontSize: FontSize.sm, color: C.lavender },
+    compactMeta: { fontFamily: Fonts.medium, fontSize: FontSize.sm, color: C.textMuted, flexShrink: 1 },
+    compactFavBtn: {
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      alignSelf: "center",
+    },
+
+    // ── homePoster ───────────────────────────────────────────────────────
+    posterCard: {
+      width: CARD_WIDTH,
+      height: CARD_WIDTH * 1.22,
+      borderRadius: 22,
+      overflow: "hidden",
+      backgroundColor: C.card2,
+      shadowColor: C.shadow,
+      shadowOpacity: C.isDark ? 0.5 : 0.18,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 5,
+    },
+    posterTop: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      padding: 10,
+    },
+    posterChip: {
+      backgroundColor: "rgba(10,8,28,0.58)",
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      maxWidth: CARD_WIDTH * 0.6,
+    },
+    posterChipText: {
+      fontFamily: Fonts.bold,
+      fontSize: FontSize.xs,
+      color: C.white,
+      letterSpacing: LetterSpacing.wider,
+    },
+    posterFavBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(10,8,28,0.45)",
+    },
+    posterBottom: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingHorizontal: 14,
+      paddingBottom: 14,
+      paddingTop: 70,
+      gap: 5,
+    },
+    posterTitle: {
+      fontFamily: Fonts.extraBold,
+      fontSize: FontSize.xl,
+      lineHeight: FontSize.xl * 1.2,
+      color: C.white,
+      letterSpacing: LetterSpacing.tight,
+      textShadowColor: "rgba(0,0,0,0.45)",
+      textShadowRadius: 6,
+    },
+    posterRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+    posterMeta: {
       fontFamily: Fonts.semiBold,
       fontSize: FontSize.sm,
-      color: C.text,
-      lineHeight: FontSize.sm * 1.35,
+      color: "rgba(255,255,255,0.92)",
+      flexShrink: 1,
     },
-    compactRow: { flexDirection: "row", alignItems: "center", gap: 3, flexWrap: "wrap" },
-    compactMeta: { fontFamily: Fonts.regular, fontSize: FontSize.xs, color: C.textMuted, flexShrink: 1 },
-    compactFavBtn: {
-      paddingHorizontal: 10,
-      paddingVertical: 10,
-      alignSelf: "center",
+    posterDot: { color: "rgba(255,255,255,0.6)", fontSize: FontSize.sm },
+    posterDistance: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: "rgba(255,255,255,0.18)",
+      borderRadius: 999,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      marginLeft: "auto",
     },
   });
 }
 
-export function EventCard({ event, onPress, horizontal = false, variant }: EventCardProps) {
+export function EventCard({ event, onPress, horizontal = false, variant, distanceKm, testID }: EventCardProps) {
   const t = useT();
   const C = useColors();
   const { lang, isFavorite, toggleFavorite } = useApp();
@@ -200,17 +308,110 @@ export function EventCard({ event, onPress, horizontal = false, variant }: Event
     toggleFavorite(event.id);
   }, [fav, heartScale, toggleFavorite, event.id]);
 
+  const favLabel = fav
+    ? (lang === "fr" ? "Retirer des favoris" : "Remove from favorites")
+    : (lang === "fr" ? "Ajouter aux favoris" : "Add to favorites");
+
+  // ── homePoster variant ────────────────────────────────────────────────────
+  if (resolvedVariant === "homePoster") {
+    const hasDistance = typeof distanceKm === "number" && Number.isFinite(distanceKm);
+    return (
+      <TouchableOpacity
+        onPress={onPress}
+        activeOpacity={0.9}
+        style={styles.posterCard}
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={[safeTitle, formattedDate, event.time, safeLocation].filter(Boolean).join(", ")}
+      >
+        <ResilientImage
+          uri={event.imageUrl}
+          blurhash={event.blurhash}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          placeholderKind="event"
+          fallbackIconSize={36}
+          debugContext="EventCard.homePoster"
+          thumbWidth={480}
+          thumbHeight={600}
+        />
+        <LinearGradient
+          colors={["rgba(8,6,24,0.45)", "rgba(8,6,24,0)"]}
+          style={[StyleSheet.absoluteFill, { bottom: "70%" }]}
+          pointerEvents="none"
+        />
+        <View style={styles.posterTop}>
+          {safeCategory ? (
+            <View style={styles.posterChip}>
+              <Text style={styles.posterChipText} numberOfLines={1}>{safeCategory}</Text>
+            </View>
+          ) : <View />}
+          <TouchableOpacity
+            style={styles.posterFavBtn}
+            onPress={handleToggleFavorite}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            testID={testID ? `${testID}-fav` : undefined}
+            accessibilityLabel={favLabel}
+            accessibilityRole="togglebutton"
+            accessibilityState={{ checked: fav }}
+          >
+            <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+              <Ionicons name={fav ? "heart" : "heart-outline"} size={20} color={fav ? "#E05C5C" : C.white} />
+            </Animated.View>
+          </TouchableOpacity>
+        </View>
+        <LinearGradient
+          colors={["rgba(8,6,24,0)", "rgba(8,6,24,0.72)", "rgba(8,6,24,0.94)"]}
+          locations={[0, 0.45, 1]}
+          style={styles.posterBottom}
+          pointerEvents="none"
+        >
+          <Text style={styles.posterTitle} numberOfLines={2}>{safeTitle}</Text>
+          {formattedDate ? (
+            <View style={styles.posterRow}>
+              <Ionicons name="calendar-outline" size={13} color={C.white} />
+              <Text style={styles.posterMeta}>{formattedDate}</Text>
+              {event.time ? (
+                <>
+                  <Text style={styles.posterDot}>·</Text>
+                  <Ionicons name="time-outline" size={13} color={C.white} />
+                  <Text style={styles.posterMeta}>{event.time}</Text>
+                </>
+              ) : null}
+            </View>
+          ) : null}
+          {safeLocation || hasDistance ? (
+            <View style={styles.posterRow}>
+              {safeLocation ? (
+                <>
+                  <Ionicons name="location-outline" size={13} color={C.white} />
+                  <Text style={styles.posterMeta} numberOfLines={1}>{safeLocation}</Text>
+                </>
+              ) : null}
+              {hasDistance ? (
+                <View style={styles.posterDistance}>
+                  <Ionicons name="navigate" size={11} color={C.white} />
+                  <Text style={[styles.posterMeta, { fontFamily: Fonts.bold }]}>{formatDistance(distanceKm as number)}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+        </LinearGradient>
+      </TouchableOpacity>
+    );
+  }
+
   // ── homeCompact variant ───────────────────────────────────────────────────
   if (resolvedVariant === "homeCompact") {
     return (
       <TouchableOpacity
         onPress={onPress}
-        activeOpacity={0.85}
+        activeOpacity={0.7}
         style={styles.compactCard}
+        testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={safeTitle}
+        accessibilityLabel={[safeTitle, formattedDate, event.time, safeLocation].filter(Boolean).join(", ")}
       >
-        {/* Image thumbnail */}
         <View style={styles.compactImg}>
           <ResilientImage
             uri={event.imageUrl}
@@ -224,52 +425,48 @@ export function EventCard({ event, onPress, horizontal = false, variant }: Event
             thumbHeight={80}
           />
           {safeCategory ? (
-            <View style={styles.compactCatBadge}>
-              <Text style={styles.compactCatText}>{safeCategory}</Text>
-            </View>
+            <LinearGradient
+              colors={["rgba(8,6,24,0)", "rgba(8,6,24,0.85)"]}
+              style={styles.compactCatBadge}
+              pointerEvents="none"
+            >
+              <Text style={styles.compactCatText} numberOfLines={1}>{safeCategory}</Text>
+            </LinearGradient>
           ) : null}
         </View>
 
-        {/* Info */}
         <View style={styles.compactInfo}>
           <Text style={styles.compactTitle} numberOfLines={2}>{safeTitle}</Text>
           {formattedDate ? (
             <View style={styles.compactRow}>
-              <Ionicons name="calendar-outline" size={10} color={C.textMuted} />
-              <Text style={styles.compactMeta}>{formattedDate}</Text>
+              <Ionicons name="calendar-outline" size={12} color={C.lavender} />
+              <Text style={styles.compactDateText}>{formattedDate}</Text>
               {event.time ? (
                 <>
-                  <Text style={[styles.compactMeta, { color: C.border }]}>·</Text>
-                  <Text style={styles.compactMeta}>{event.time}</Text>
+                  <Text style={styles.compactMeta}>·</Text>
+                  <Text style={styles.compactDateText}>{event.time}</Text>
                 </>
               ) : null}
             </View>
           ) : null}
           {safeLocation ? (
             <View style={styles.compactRow}>
-              <Ionicons name="location-outline" size={10} color={C.textMuted} />
+              <Ionicons name="location-outline" size={12} color={C.textMuted} />
               <Text style={styles.compactMeta} numberOfLines={1}>{safeLocation}</Text>
             </View>
           ) : null}
         </View>
 
-        {/* Fav */}
         <TouchableOpacity
           style={styles.compactFavBtn}
           onPress={handleToggleFavorite}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          accessibilityLabel={fav
-            ? (lang === "fr" ? "Retirer des favoris" : "Remove from favorites")
-            : (lang === "fr" ? "Ajouter aux favoris" : "Add to favorites")}
+          testID={testID ? `${testID}-fav` : undefined}
+          accessibilityLabel={favLabel}
           accessibilityRole="togglebutton"
           accessibilityState={{ checked: fav }}
         >
           <Animated.View style={{ transform: [{ scale: heartScale }] }}>
-            <Ionicons
-              name={fav ? "heart" : "heart-outline"}
-              size={18}
-              color={fav ? "#E05C5C" : C.textMuted}
-            />
+            <Ionicons name={fav ? "heart" : "heart-outline"} size={20} color={fav ? "#E05C5C" : C.textMuted} />
           </Animated.View>
         </TouchableOpacity>
       </TouchableOpacity>
@@ -282,6 +479,7 @@ export function EventCard({ event, onPress, horizontal = false, variant }: Event
       onPress={onPress}
       activeOpacity={0.85}
       style={[styles.card, resolvedVariant === "horizontal" ? { width: CARD_WIDTH } : styles.fullCard]}
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={safeTitle}
     >

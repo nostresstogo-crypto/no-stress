@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -12,13 +12,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as Location from "expo-location";
 import { safePush } from "@/lib/navigation";
 import { useApp, useColors, useT } from "@/context/AppContext";
 import { CATEGORIES } from "@/constants/data";
 import { EventCard } from "@/components/EventCard";
 import { API_BASE } from "@/lib/apiBase";
+import { parseDateLocal } from "@/lib/formatDate";
 
 const DISTANCE_OPTIONS = [2, 5, 10, 25, 50];
 
@@ -29,18 +30,32 @@ export default function AllEventsScreen() {
   const insets = useSafeAreaInsets();
   const isFr = lang === "fr";
   const styles = useMemo(() => makeStyles(C), [C]);
+  const initialFilters = useLocalSearchParams<{
+    city?: string; category?: string; dateRange?: string; priceMode?: string; sort?: string;
+  }>();
 
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const requestId = useRef(0);
 
-  const [city, setCity] = useState("");
+  const [city, setCity] = useState(initialFilters.city ?? "");
   const [country, setCountry] = useState("");
   const [quartier, setQuartier] = useState("");
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState(initialFilters.category ?? "");
+  const [dateRange, setDateRange] = useState(
+    ["today", "week", "month"].includes(initialFilters.dateRange ?? "") ? initialFilters.dateRange! : "all",
+  );
+  const [priceMode, setPriceMode] = useState(
+    ["free", "paid"].includes(initialFilters.priceMode ?? "") ? initialFilters.priceMode! : "all",
+  );
+  const [sort, setSort] = useState(
+    ["dateDesc", "priceAsc", "priceDesc"].includes(initialFilters.sort ?? "") ? initialFilters.sort! : "dateAsc",
+  );
   const [radiusKm, setRadiusKm] = useState<number | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(true);
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
@@ -49,8 +64,11 @@ export default function AllEventsScreen() {
     if (quartier) n++;
     if (category) n++;
     if (coords && radiusKm) n++;
+    if (dateRange !== "all") n++;
+    if (priceMode !== "all") n++;
+    if (sort !== "dateAsc") n++;
     return n;
-  }, [country, city, quartier, category, coords, radiusKm]);
+  }, [country, city, quartier, category, coords, radiusKm, dateRange, priceMode, sort]);
 
   const resetFilters = useCallback(() => {
     setCountry("");
@@ -59,11 +77,15 @@ export default function AllEventsScreen() {
     setCategory("");
     setRadiusKm(null);
     setCoords(null);
+    setDateRange("all");
+    setPriceMode("all");
+    setSort("dateAsc");
   }, []);
 
   const load = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
-    setEvents([]);
+    setLoadError(false);
     const params = new URLSearchParams();
     if (city.trim()) params.set("city", city.trim());
     if (country.trim()) params.set("country", country.trim());
@@ -76,20 +98,21 @@ export default function AllEventsScreen() {
     }
     try {
       const r = await fetch(`${API_BASE}/events?${params.toString()}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = await r.json();
-      setEvents(Array.isArray(data?.events) ? data.events : []);
+      if (id === requestId.current) setEvents(Array.isArray(data?.events) ? data.events : []);
     } catch {
-      setEvents([]);
+      if (id === requestId.current) { setEvents([]); setLoadError(true); }
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, [city, country, quartier, category, radiusKm, coords]);
 
-  useEffect(() => { load(); }, [load]);
-
-  // Recharge la liste à chaque retour sur l'écran (depuis détail event,
-  // changement d'onglet, etc.)
-  useFocusEffect(useCallback(() => { load(); }, []));
+  // Use the current filters on focus and ignore stale, slower filter responses.
+  useFocusEffect(useCallback(() => {
+    void load();
+    return () => { requestId.current += 1; };
+  }, [load]));
 
   const requestLocation = async () => {
     setLocating(true);
@@ -120,7 +143,26 @@ export default function AllEventsScreen() {
     imageUrl: e.imageUrl || undefined,
     blurhash: e.blurhash ?? null,
     status: "approved" as const,
-  })), [events]);
+  })).filter((event) => {
+    const date = parseDateLocal(event.date);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (!date || date < today) return false;
+    if (dateRange !== "all") {
+      const days = dateRange === "today" ? 1 : dateRange === "week" ? 7 : 31;
+      const end = new Date(today);
+      end.setDate(end.getDate() + days);
+      if (date >= end) return false;
+    }
+    if (priceMode === "free" && !event.isFree) return false;
+    if (priceMode === "paid" && event.isFree) return false;
+    return true;
+  }).sort((left, right) => {
+    if (sort === "priceAsc") return left.priceFCFA - right.priceFCFA;
+    if (sort === "priceDesc") return right.priceFCFA - left.priceFCFA;
+    const dateDifference = (parseDateLocal(left.date)?.getTime() ?? 0) - (parseDateLocal(right.date)?.getTime() ?? 0);
+    return sort === "dateDesc" ? -dateDifference : dateDifference;
+  }), [events, dateRange, priceMode, sort]);
 
   return (
     <View style={[styles.root, { paddingTop: Platform.OS === "web" ? 67 : insets.top }]}>
@@ -132,6 +174,7 @@ export default function AllEventsScreen() {
           {isFr ? "Tous les événements" : "All events"}
         </Text>
         <TouchableOpacity
+          testID="all-events-toggle-filters"
           onPress={() => setFiltersOpen((v) => !v)}
           style={[styles.filterToggle, filtersOpen && styles.filterToggleActive]}
           hitSlop={6}
@@ -163,7 +206,47 @@ export default function AllEventsScreen() {
       ) : null}
 
       {filtersOpen ? (
-      <View style={styles.filterCard}>
+      <ScrollView style={{ maxHeight: 320, flexGrow: 0 }} contentContainerStyle={styles.filterCard} keyboardShouldPersistTaps="handled">
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={styles.filterLabel}>{isFr ? "Affiner les événements" : "Refine events"}</Text>
+          <TouchableOpacity onPress={resetFilters} testID="all-events-reset-filters" hitSlop={8}>
+            <Text style={[styles.locText, { color: C.lavender }]}>{isFr ? "Réinitialiser" : "Reset"}</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.filterLabel}>{isFr ? "Quand" : "When"}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {[
+            ["all", isFr ? "Toutes les dates" : "All dates"],
+            ["today", isFr ? "Aujourd’hui" : "Today"],
+            ["week", isFr ? "Cette semaine" : "This week"],
+            ["month", isFr ? "Ce mois" : "This month"],
+          ].map(([key, label]) => (
+            <TouchableOpacity key={key} testID={`all-events-date-${key}`} onPress={() => setDateRange(key)} style={[styles.chip, dateRange === key && styles.chipActive]}>
+              <Text style={[styles.chipText, dateRange === key && styles.chipTextActive]}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+        <Text style={styles.filterLabel}>{isFr ? "Prix" : "Price"}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {[["all", isFr ? "Tous les prix" : "All prices"], ["free", isFr ? "Gratuit" : "Free"], ["paid", isFr ? "Payant" : "Paid"]].map(([key, label]) => (
+            <TouchableOpacity key={key} testID={`all-events-price-${key}`} onPress={() => setPriceMode(key)} style={[styles.chip, priceMode === key && styles.chipActive]}>
+              <Text style={[styles.chipText, priceMode === key && styles.chipTextActive]}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+        <Text style={styles.filterLabel}>{isFr ? "Trier" : "Sort"}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {[
+            ["dateAsc", isFr ? "Date croissante" : "Soonest first"],
+            ["dateDesc", isFr ? "Date décroissante" : "Latest first"],
+            ["priceAsc", isFr ? "Prix croissant" : "Lowest price"],
+            ["priceDesc", isFr ? "Prix décroissant" : "Highest price"],
+          ].map(([key, label]) => (
+            <TouchableOpacity key={key} testID={`all-events-sort-${key}`} onPress={() => setSort(key)} style={[styles.chip, sort === key && styles.chipActive]}>
+              <Text style={[styles.chipText, sort === key && styles.chipTextActive]}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
         <Text style={styles.filterLabel}>{isFr ? "Pays" : "Country"}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 6 }}>
           <TouchableOpacity
@@ -275,12 +358,22 @@ export default function AllEventsScreen() {
             </ScrollView>
           )}
         </View>
-      </View>
+      </ScrollView>
       ) : null}
 
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={C.lavender} />
+        </View>
+      ) : loadError ? (
+        <View style={styles.center} testID="all-events-error">
+          <Ionicons name="cloud-offline-outline" size={32} color={C.textMuted} />
+          <Text style={[styles.emptyText, { color: C.textMuted }]}>
+            {isFr ? "Impossible de charger les événements. Vérifiez votre connexion." : "Unable to load events. Check your connection."}
+          </Text>
+          <TouchableOpacity onPress={() => void load()} testID="all-events-retry" style={styles.locBtn}>
+            <Text style={styles.locText}>{isFr ? "Réessayer" : "Try again"}</Text>
+          </TouchableOpacity>
         </View>
       ) : mapped.length === 0 ? (
         <View style={styles.center}>

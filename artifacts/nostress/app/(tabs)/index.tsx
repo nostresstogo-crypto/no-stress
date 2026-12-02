@@ -36,6 +36,7 @@ import { PremiumHeroCarousel, type CarouselEvent, type CarouselItem } from "@/co
 import { AIAssistantLogo } from "@/components/AIAssistantLogo";
 import { API_BASE } from "@/lib/apiBase";
 import { useGetVenueVideoAds } from "@workspace/api-client-react";
+import { NearbyEvents } from "@/components/home/NearbyEvents";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type ApiEvent = {
@@ -52,6 +53,9 @@ type ApiEvent = {
   imageUrl?: string | null;
   price?: number | null;
   status?: string;
+  venueId?: string | number | null;
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 type DateRange = "all" | "today" | "week" | "month";
@@ -167,6 +171,8 @@ export default function HomeScreen() {
   const [popularLoading, setPopularLoading]   = useState(true);
   const [venueLoading, setVenueLoading]       = useState(true);
   const [allLoading, setAllLoading]           = useState(true);
+  const [locationVenuesLoading, setLocationVenuesLoading] = useState(true);
+  const [discoveryError, setDiscoveryError] = useState(false);
   const [apiEvents, setApiEvents]             = useState<ApiEvent[]>([]);
   const [apiVenues, setApiVenues]             = useState<any[]>([]);
   const [popularEvents, setPopularEvents]     = useState<any[]>([]);
@@ -174,9 +180,7 @@ export default function HomeScreen() {
   const [filterOpen, setFilterOpen]           = useState(false);
   const [filters, setFilters]                 = useState(DEFAULT_FILTERS);
   const [draftFilters, setDraftFilters]       = useState(DEFAULT_FILTERS);
-  // Pagination de "Tous les événements"
-  const PAGE_SIZE = 15;
-  const [visibleCount, setVisibleCount]       = useState(PAGE_SIZE);
+  const [locationRefreshKey, setLocationRefreshKey] = useState(0);
   // Localisation
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [usingGPS, setUsingGPS]               = useState(false);
@@ -209,16 +213,20 @@ export default function HomeScreen() {
 
   // Chargement progressif — chaque endpoint révèle sa section dès qu'il répond
   const loadEvents = useCallback(async () => {
+    setAllLoading(true);
+    setLocationVenuesLoading(true);
+    setDiscoveryError(false);
     const allP = fetch(`${API_BASE}/events`)
-      .then(r => r.ok ? r.json() : null)
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(d => { setApiEvents(Array.isArray(d?.events) ? d.events : []); })
-      .catch(() => setApiEvents([]))
+      .catch(() => { setApiEvents([]); setDiscoveryError(true); })
       .finally(() => setAllLoading(false));
 
     const venuesP = fetch(`${API_BASE}/venues`)
-      .then(r => r.ok ? r.json() : null)
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(d => { setApiVenues(Array.isArray(d?.venues) ? d.venues : []); })
-      .catch(() => setApiVenues([]));
+      .catch(() => { setApiVenues([]); setDiscoveryError(true); })
+      .finally(() => setLocationVenuesLoading(false));
 
     const popularEventsP = fetch(`${API_BASE}/events/popular`)
       .then(r => r.ok ? r.json() : null)
@@ -238,12 +246,9 @@ export default function HomeScreen() {
   const initialLoad = useCallback(async () => {
     setHeroLoading(true); setPopularLoading(true);
     setVenueLoading(true); setAllLoading(true);
-    setVisibleCount(PAGE_SIZE);
     await loadEvents();
     Animated.timing(fadeAnim, { toValue: 1, duration: 350, useNativeDriver: true }).start();
   }, [loadEvents]);
-
-  useEffect(() => { initialLoad(); }, [initialLoad]);
 
   useFocusEffect(useCallback(() => {
     setApiEvents([]); setApiVenues([]); setPopularEvents([]); setPopularVenues([]);
@@ -253,7 +258,7 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    setVisibleCount(PAGE_SIZE);
+    setLocationRefreshKey((key) => key + 1);
     Promise.allSettled([loadEvents(), venueVideoAdsQuery.refetch()]).finally(() => setRefreshing(false));
   }, [loadEvents, venueVideoAdsQuery.refetch]);
 
@@ -265,7 +270,9 @@ export default function HomeScreen() {
     category: e.category || "",
     city: e.city || "",
     venue: e.venue || "",
-    venueId: undefined as string | undefined,
+    venueId: e.venueId == null ? undefined : String(e.venueId),
+    latitude: e.latitude,
+    longitude: e.longitude,
     date: e.date,
     time: e.time || "",
     description: e.description || e.descriptionFr || "",
@@ -288,7 +295,7 @@ export default function HomeScreen() {
         const ed = parseDateLocal(e.date);
         if (ed && ed < today) return false;
         if ((e as any).status === "cancelled") return false;
-        const matchCity = !selectedCity || e.city.toLowerCase() === selectedCity.toLowerCase();
+        const matchCity = !selectedCity || e.city.toLowerCase() === (selectedCityName ?? selectedCity).toLowerCase();
         const matchCat  = !selectedCategory || e.category === selectedCategory;
         let matchDate = true;
         if (filters.dateRange !== "all") {
@@ -302,7 +309,6 @@ export default function HomeScreen() {
         let matchPrice = true;
         if (filters.priceMode === "free") matchPrice = free;
         else if (filters.priceMode === "paid") matchPrice = !free;
-        if (matchPrice && !free) matchPrice = (e.priceFCFA ?? 0) <= filters.maxPrice;
         return matchCity && matchCat && matchDate && matchPrice;
       })
       .sort((a, b) => {
@@ -313,7 +319,12 @@ export default function HomeScreen() {
         if (filters.sort === "priceDesc") return (b.priceFCFA ?? 0) - (a.priceFCFA ?? 0);
         return da - db;
       });
-  }, [allEvents, selectedCity, selectedCategory, filters]);
+  }, [allEvents, selectedCity, selectedCityName, selectedCategory, filters]);
+
+  const boomEvents = useMemo(() => {
+    const matchingIds = new Set(filteredEvents.map((event) => event.id));
+    return popularEvents.filter((event) => matchingIds.has(String(event.id)));
+  }, [filteredEvents, popularEvents]);
 
   const carouselEvents = useMemo<CarouselItem[]>(() => {
     const base = popularEvents.length > 0 ? popularEvents : allEvents.slice(0, 6);
@@ -336,15 +347,16 @@ export default function HomeScreen() {
   }, [popularEvents, allEvents, venueVideoAdsQuery.data]);
 
   const upcomingEvents = useMemo(() =>
-    [...allEvents]
+    [...filteredEvents]
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
       .slice(0, 8),
-    [allEvents]
+    [filteredEvents]
   );
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
     if (filters.dateRange !== "all") n++;
+    if (filters.priceMode !== "all") n++;
     if (filters.sort !== "dateAsc") n++;
     return n;
   }, [filters]);
@@ -354,6 +366,13 @@ export default function HomeScreen() {
   const openFilters  = () => { setDraftFilters(filters); setFilterOpen(true); };
   const applyFilters = () => { setFilters(draftFilters); setFilterOpen(false); };
   const resetFilters = () => setDraftFilters(DEFAULT_FILTERS);
+  const openAllEvents = () => {
+    const params = new URLSearchParams({
+      dateRange: filters.dateRange, priceMode: filters.priceMode, sort: filters.sort,
+      city: selectedCityName ?? "", category: selectedCategory ?? "",
+    });
+    safePush(`/all-events?${params.toString()}`);
+  };
 
   return (
     <View style={[s.root, { backgroundColor: C.bg }]}>
@@ -467,6 +486,7 @@ export default function HomeScreen() {
           setUsingGPS(true);
           AsyncStorage.setItem("ns_using_gps", "true").catch(() => {});
           setShowLocationPicker(false);
+          setLocationRefreshKey((key) => key + 1);
         }}
         currentCity={selectedCity}
         usingGPS={usingGPS}
@@ -526,13 +546,23 @@ export default function HomeScreen() {
 
         <Animated.View style={{ opacity: fadeAnim }}>
 
+          <NearbyEvents
+            events={filteredEvents}
+            venues={apiVenues}
+            loading={allLoading || locationVenuesLoading}
+            eventsError={discoveryError}
+            onRetry={onRefresh}
+            lang={lang}
+            refreshKey={locationRefreshKey}
+          />
+
           {/* ── À ne pas manquer ── */}
-          {(popularLoading || popularEvents.length > 0) && (
+          {(popularLoading || boomEvents.length > 0) && (
             <View style={s.section}>
               <SectionHeader
                 title={lang === "fr" ? "Boom événement" : "Boom event"}
                 seeAllLabel={lang === "fr" ? "Voir tout →" : "See all →"}
-                onSeeAll={() => safePush("/all-events")}
+                onSeeAll={openAllEvents}
                 icon={<Ionicons name="flame" size={17} color={C.gold} />}
                 C={C}
               />
@@ -543,7 +573,7 @@ export default function HomeScreen() {
               ) : (
                 <FlatList
                   horizontal
-                  data={popularEvents.slice(0, lowData ? 5 : 8).map((e: any) => ({
+                  data={boomEvents.slice(0, lowData ? 5 : 8).map((e: any) => ({
                     id: String(e.id),
                     title: e.title, titleFr: e.titleFr,
                     category: e.category, date: e.date, time: e.time,
@@ -559,7 +589,8 @@ export default function HomeScreen() {
                   renderItem={({ item }) => (
                     <EventCard
                       event={item}
-                      variant="horizontal"
+                      variant="homePoster"
+                      testID={`boom-event-${item.id}`}
                       onPress={() => safePush(`/event/${item.id}`)}
                     />
                   )}
@@ -574,7 +605,7 @@ export default function HomeScreen() {
               <SectionHeader
                 title={lang === "fr" ? "Événements à venir" : "Coming soon"}
                 seeAllLabel={lang === "fr" ? "Voir tout →" : "See all →"}
-                onSeeAll={() => safePush("/all-events")}
+                onSeeAll={openAllEvents}
                 icon={<Ionicons name="calendar-outline" size={16} color={C.lavender} />}
                 C={C}
               />
@@ -646,39 +677,24 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {/* ── Tous les événements ── */}
-          {filteredEvents.length > 0 && (
-            <View style={s.section}>
-              <SectionHeader
-                title={t("allEvents")}
-                icon={<View style={[s.dot, { backgroundColor: C.lavender }]} />}
-                C={C}
-              />
-              <View style={s.vList}>
-                {filteredEvents.slice(0, visibleCount).map((event) => (
-                  <EventCard
-                    key={event.id}
-                    event={event}
-                    onPress={() => safePush(`/event/${event.id}`)}
-                  />
-                ))}
-              </View>
-              {filteredEvents.length > visibleCount && (
-                <TouchableOpacity
-                  style={[s.loadMore, { backgroundColor: C.card, borderColor: C.border }]}
-                  onPress={() => setVisibleCount((n) => n + PAGE_SIZE)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[s.loadMoreText, { color: C.lavender }]}>
-                    {lang === "fr"
-                      ? `Charger ${Math.min(PAGE_SIZE, filteredEvents.length - visibleCount)} de plus`
-                      : `Load ${Math.min(PAGE_SIZE, filteredEvents.length - visibleCount)} more`}
-                  </Text>
-                  <Ionicons name="chevron-down" size={16} color={C.lavender} />
-                </TouchableOpacity>
-              )}
+          {/* La liste complète et ses filtres restent sur leur écran dédié. */}
+          <TouchableOpacity
+            onPress={openAllEvents}
+            testID="home-all-events-link"
+            accessibilityRole="button"
+            style={[s.allEventsLink, { backgroundColor: C.card2, borderColor: C.border }]}
+            activeOpacity={0.82}
+          >
+            <View style={s.allEventsLinkText}>
+              <Text style={[s.allEventsLinkTitle, { color: C.text }]}>
+                {lang === "fr" ? "Voir tous les événements" : "Explore all events"}
+              </Text>
+              <Text style={[s.allEventsLinkSubtitle, { color: C.textMuted }]}>
+                {lang === "fr" ? "Trouvez votre sortie avec les filtres" : "Find your next outing with filters"}
+              </Text>
             </View>
-          )}
+            <Ionicons name="arrow-forward" size={23} color={C.lavender} />
+          </TouchableOpacity>
 
           {/* ── Empty state ── */}
           {!allLoading && filteredEvents.length === 0 && (
@@ -778,6 +794,13 @@ export default function HomeScreen() {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
   root: { flex: 1 },
+  allEventsLink: {
+    marginHorizontal: 20, marginBottom: 28, padding: 20, borderWidth: 1, borderRadius: 20,
+    flexDirection: "row", alignItems: "center", gap: 14,
+  },
+  allEventsLinkText: { flex: 1, gap: 5 },
+  allEventsLinkTitle: { fontFamily: Fonts.bold, fontSize: FontSize.md },
+  allEventsLinkSubtitle: { fontFamily: Fonts.regular, fontSize: FontSize.sm, lineHeight: 20 },
 
   /* Header */
   header: {
