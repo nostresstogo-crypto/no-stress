@@ -1,8 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { distanceKm, nearbyEvents, validCoordinates } from "../eventDistance.ts";
+import { distanceKm, nearbyEvents, nearbyVenues, validCoordinates } from "../eventDistance.ts";
 
 const position = { latitude: 6.13, longitude: 1.22 };
+
+test("nearby venues include places without events, sorted by distance within the selected radius", () => {
+  const venues = [
+    { id: "far", latitude: 6.6, longitude: 1.22 },
+    { id: "near", name: "Lieu sans événement", latitude: 6.14, longitude: 1.22 },
+    { id: "here", ...position },
+    { id: "unknown", latitude: null, longitude: null },
+    { id: "invalid", latitude: 91, longitude: 1 },
+  ];
+  const result = nearbyVenues(venues, position, 5);
+  assert.deepEqual(result.map(v => v.id), ["here", "near"]);
+  assert.equal(result[0].distanceKm, 0);
+  assert.equal(result[1].name, "Lieu sans événement");
+  assert.equal(nearbyVenues(venues, position, 60).length, 3);
+  assert.equal(venues[1].distanceKm, undefined);
+});
+
+test("nearby venues reject invalid GPS and radii and include the exact radius boundary", () => {
+  const venue = { id: "1", latitude: 6.14, longitude: 1.22 };
+  const boundary = distanceKm(position, venue);
+  assert.equal(nearbyVenues([venue], position, boundary).length, 1);
+  assert.equal(nearbyVenues([venue], position, boundary - 0.001).length, 0);
+  for (const radius of [0, -1, NaN, Infinity]) {
+    assert.deepEqual(nearbyVenues([venue], position, radius), []);
+  }
+  assert.deepEqual(nearbyVenues([venue], { latitude: NaN, longitude: 1 }, 10), []);
+});
 
 test("coordinates reject null, NaN and out-of-range values but accept zero", () => {
   assert.equal(validCoordinates({ latitude: 0, longitude: 0 }), true);

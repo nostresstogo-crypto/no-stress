@@ -3,19 +3,18 @@ import { ActivityIndicator, FlatList, Linking, Platform, ScrollView, StyleSheet,
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import * as Location from "expo-location";
-import { EventCard } from "@/components/EventCard";
+import { VenueCard } from "@/components/VenueCard";
 import { useColors } from "@/context/AppContext";
 import { Fonts, FontSize } from "@/constants/typography";
 import { safePush } from "@/lib/navigation";
-import { nearbyEvents, type Coordinates, type LocatedEvent, type LocatedVenue } from "@/lib/eventDistance";
+import { nearbyVenues, type Coordinates, type LocatedVenue } from "@/lib/eventDistance";
 
-type NearbyEvent = LocatedEvent & React.ComponentProps<typeof EventCard>["event"];
+type NearbyVenue = LocatedVenue & React.ComponentProps<typeof VenueCard>["venue"];
 
 interface Props {
-  events: NearbyEvent[];
-  venues: LocatedVenue[];
+  venues: NearbyVenue[];
   loading: boolean;
-  eventsError: boolean;
+  venuesError: boolean;
   onRetry: () => void;
   lang: string;
   refreshKey: number;
@@ -23,7 +22,7 @@ interface Props {
 
 const RADII = [5, 10, 25, 50];
 
-export function NearbyEvents({ events, venues, loading, eventsError, onRetry, lang, refreshKey }: Props) {
+export function NearbyVenues({ venues, loading, venuesError, onRetry, lang, refreshKey }: Props) {
   const C = useColors();
   const isFr = lang === "fr";
   const [permission, requestPermission, getPermission] = Location.useForegroundPermissions();
@@ -84,16 +83,16 @@ export function NearbyEvents({ events, venues, loading, eventsError, onRetry, la
   };
 
   const nearby = useMemo(
-    () => position ? nearbyEvents(events, venues, position, radius) : [],
-    [events, venues, position, radius],
+    () => position ? nearbyVenues(venues, position, radius) : [],
+    [venues, position, radius],
   );
 
   return (
-    <View style={styles.section} testID="home-nearby-events">
+    <View style={styles.section} testID="home-nearby-venues">
       <View style={styles.heading}>
         <View style={styles.titleRow}>
           <Ionicons name="navigate-outline" size={18} color={C.gold} />
-          <Text style={[styles.title, { color: C.text }]}>{isFr ? "Événements à proximité" : "Nearby events"}</Text>
+          <Text style={[styles.title, { color: C.text }]}>{isFr ? "Lieux à proximité" : "Nearby venues"}</Text>
         </View>
         {position && !locating ? (
           <TouchableOpacity testID="nearby-refresh-position" onPress={enableLocation} accessibilityLabel={isFr ? "Actualiser ma position" : "Refresh my location"} hitSlop={10}>
@@ -124,7 +123,7 @@ export function NearbyEvents({ events, venues, loading, eventsError, onRetry, la
         <View style={[styles.message, { backgroundColor: C.card2 }]}>
           <ActivityIndicator color={C.lavender} />
           <Text style={[styles.messageText, { color: C.textMuted }]}>
-            {locating ? (isFr ? "Recherche de votre position…" : "Finding your location…") : (isFr ? "Recherche d’événements…" : "Finding events…")}
+            {locating ? (isFr ? "Recherche de votre position…" : "Finding your location…") : (isFr ? "Recherche de lieux…" : "Finding venues…")}
           </Text>
         </View>
       ) : !position ? (
@@ -133,7 +132,7 @@ export function NearbyEvents({ events, venues, loading, eventsError, onRetry, la
           <Text style={[styles.messageText, { color: C.textMuted }]}>
             {error
               ? (isFr ? "Position indisponible. Vérifiez le GPS puis réessayez." : "Location unavailable. Check GPS and try again.")
-              : (isFr ? "Activez votre position pour découvrir les sorties près de vous et leur distance." : "Enable location to discover events near you and their distance.")}
+              : (isFr ? "Activez votre position pour découvrir les lieux près de vous et leur distance." : "Enable location to discover venues near you and their distance.")}
           </Text>
           <TouchableOpacity testID="nearby-enable-location" onPress={enableLocation} accessibilityRole="button" style={[styles.enable, { backgroundColor: C.lavender }]}>
             <Text style={[styles.enableText, { color: C.white }]}>
@@ -143,10 +142,10 @@ export function NearbyEvents({ events, venues, loading, eventsError, onRetry, la
             </Text>
           </TouchableOpacity>
         </View>
-      ) : eventsError ? (
+      ) : venuesError ? (
         <View style={[styles.message, { backgroundColor: C.card2 }]} testID="nearby-load-error">
           <Text style={[styles.messageText, { color: C.textMuted }]}>
-            {isFr ? "Impossible de charger les événements à proximité. Vérifiez votre connexion." : "Unable to load nearby events. Check your connection."}
+            {isFr ? "Impossible de charger les lieux à proximité. Vérifiez votre connexion." : "Unable to load nearby venues. Check your connection."}
           </Text>
           <TouchableOpacity onPress={onRetry} style={[styles.enable, { backgroundColor: C.lavender }]}>
             <Text style={[styles.enableText, { color: C.white }]}>{isFr ? "Réessayer" : "Try again"}</Text>
@@ -156,27 +155,32 @@ export function NearbyEvents({ events, venues, loading, eventsError, onRetry, la
         <FlatList
           horizontal
           data={nearby}
-          keyExtractor={(event) => `nearby-${event.id}`}
+          keyExtractor={(venue) => `nearby-${venue.id}`}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.list}
           initialNumToRender={3}
           maxToRenderPerBatch={4}
           windowSize={5}
           renderItem={({ item }) => (
-            <EventCard
-              event={item}
-              variant="homePoster"
-              distanceKm={item.distanceKm}
-              testID={`nearby-event-${item.id}`}
-              onPress={() => safePush(`/event/${item.id}`)}
-            />
+            <View testID={`nearby-venue-${item.id}`}>
+              <VenueCard
+                venue={item}
+                variant="homePremium"
+                onPress={() => safePush(`/venue/api_${String(item.id).replace(/^api_/, "")}`)}
+              />
+              <Text style={[styles.venueDistance, { color: C.gold }]}>
+                {item.distanceKm < 1
+                  ? `${Math.round(item.distanceKm * 1000)} m`
+                  : `${item.distanceKm.toFixed(1)} km`}
+              </Text>
+            </View>
           )}
         />
       ) : (
         <View style={[styles.message, { backgroundColor: C.card2 }]} testID="nearby-empty">
           <Ionicons name="compass-outline" size={24} color={C.gold} />
           <Text style={[styles.messageText, { color: C.textMuted }]}>
-            {isFr ? `Aucun événement dont le lieu est géolocalisé dans un rayon de ${radius} km avec ces filtres. Les lieux sans coordonnées GPS ne peuvent pas être inclus.` : `No events at geolocated venues within ${radius} km with these filters. Venues without GPS coordinates cannot be included.`}
+            {isFr ? `Aucun lieu géolocalisé dans un rayon de ${radius} km. Élargissez le rayon. Les lieux sans coordonnées GPS ne peuvent pas être inclus.` : `No geolocated venues within ${radius} km. Try a larger radius. Venues without GPS coordinates cannot be included.`}
           </Text>
         </View>
       )}
@@ -194,6 +198,7 @@ const styles = StyleSheet.create({
   radiusText: { fontFamily: Fonts.semiBold, fontSize: FontSize.xs },
   distanceHint: { fontFamily: Fonts.regular, fontSize: FontSize.xs, marginLeft: 4 },
   list: { paddingHorizontal: 20, gap: 14 },
+  venueDistance: { fontFamily: Fonts.semiBold, fontSize: FontSize.sm, marginTop: 8 },
   message: { marginHorizontal: 20, padding: 20, borderRadius: 20, alignItems: "center", gap: 12 },
   messageText: { fontFamily: Fonts.regular, fontSize: FontSize.sm, lineHeight: 21, textAlign: "center" },
   enable: { paddingVertical: 11, paddingHorizontal: 18, borderRadius: 18 },

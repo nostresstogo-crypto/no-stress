@@ -49,3 +49,17 @@ export function nearbyEvents<T extends LocatedEvent>(
     return distance <= radiusKm ? [{ ...event, distanceKm: distance }] : [];
   }).sort((left, right) => left.distanceKm - right.distanceKm);
 }
+
+/** Nearby venues do not need an associated event to appear. */
+export function nearbyVenues<T extends LocatedVenue>(
+  venues: readonly T[],
+  position: Coordinates,
+  radiusKm: number,
+): (T & { distanceKm: number })[] {
+  if (!validCoordinates(position) || !Number.isFinite(radiusKm) || radiusKm <= 0) return [];
+  return venues.flatMap((venue) => {
+    if (!validCoordinates(venue)) return [];
+    const distance = distanceKm(position, venue);
+    return distance <= radiusKm ? [{ ...venue, distanceKm: distance }] : [];
+  }).sort((left, right) => left.distanceKm - right.distanceKm);
+}

@@ -36,7 +36,7 @@ import { PremiumHeroCarousel, type CarouselEvent, type CarouselItem } from "@/co
 import { AIAssistantLogo } from "@/components/AIAssistantLogo";
 import { API_BASE } from "@/lib/apiBase";
 import { useGetVenueVideoAds } from "@workspace/api-client-react";
-import { NearbyEvents } from "@/components/home/NearbyEvents";
+import { NearbyVenues } from "@/components/home/NearbyEvents";
 import { buildHomeCarousel } from "@/lib/homeCarousel";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -173,7 +173,7 @@ export default function HomeScreen() {
   const [venueLoading, setVenueLoading]       = useState(true);
   const [allLoading, setAllLoading]           = useState(true);
   const [locationVenuesLoading, setLocationVenuesLoading] = useState(true);
-  const [discoveryError, setDiscoveryError] = useState(false);
+  const [nearbyVenuesError, setNearbyVenuesError] = useState(false);
   const [apiEvents, setApiEvents]             = useState<ApiEvent[]>([]);
   const [apiVenues, setApiVenues]             = useState<any[]>([]);
   const [popularEvents, setPopularEvents]     = useState<any[]>([]);
@@ -216,17 +216,17 @@ export default function HomeScreen() {
   const loadEvents = useCallback(async () => {
     setAllLoading(true);
     setLocationVenuesLoading(true);
-    setDiscoveryError(false);
+    setNearbyVenuesError(false);
     const allP = fetch(`${API_BASE}/events`)
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(d => { setApiEvents(Array.isArray(d?.events) ? d.events : []); })
-      .catch(() => { setApiEvents([]); setDiscoveryError(true); })
+      .catch(() => { setApiEvents([]); })
       .finally(() => setAllLoading(false));
 
     const venuesP = fetch(`${API_BASE}/venues`)
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(d => { setApiVenues(Array.isArray(d?.venues) ? d.venues : []); })
-      .catch(() => { setApiVenues([]); setDiscoveryError(true); })
+      .catch(() => { setApiVenues([]); setNearbyVenuesError(true); })
       .finally(() => setLocationVenuesLoading(false));
 
     const popularEventsP = fetch(`${API_BASE}/events/popular`)
@@ -536,11 +536,10 @@ export default function HomeScreen() {
 
         <Animated.View style={{ opacity: fadeAnim }}>
 
-          <NearbyEvents
-            events={filteredEvents}
+          <NearbyVenues
             venues={apiVenues}
-            loading={allLoading || locationVenuesLoading}
-            eventsError={discoveryError}
+            loading={locationVenuesLoading}
+            venuesError={nearbyVenuesError}
             onRetry={onRefresh}
             lang={lang}
             refreshKey={locationRefreshKey}
