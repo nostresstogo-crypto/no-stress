@@ -19,13 +19,18 @@ test("great-circle distance returns zero and a known distance in kilometres", ()
 
 test("nearby events are sorted nearest-first and restricted to the chosen radius", () => {
   const events = [
-    { id: "far", latitude: 6.6, longitude: 1.22 },
-    { id: "near", latitude: 6.14, longitude: 1.22 },
-    { id: "here", ...position },
+    { id: "far", venueId: 1 },
+    { id: "near", venueId: 2 },
+    { id: "here", venueId: 3 },
   ];
-  assert.deepEqual(nearbyEvents(events, [], position, 5).map((e) => e.id), ["here", "near"]);
-  assert.equal(nearbyEvents(events, [], position, 5)[0].distanceKm, 0);
-  assert.equal(nearbyEvents(events, [], position, 60).length, 3);
+  const venues = [
+    { id: 1, latitude: 6.6, longitude: 1.22 },
+    { id: 2, latitude: 6.14, longitude: 1.22 },
+    { id: 3, ...position },
+  ];
+  assert.deepEqual(nearbyEvents(events, venues, position, 5).map((e) => e.id), ["here", "near"]);
+  assert.equal(nearbyEvents(events, venues, position, 5)[0].distanceKm, 0);
+  assert.equal(nearbyEvents(events, venues, position, 60).length, 3);
 });
 
 test("missing event coordinates use the associated venue, never the city centre", () => {
@@ -34,17 +39,54 @@ test("missing event coordinates use the associated venue, never the city centre"
   assert.deepEqual(nearbyEvents(events, venues, position, 10).map((e) => e.id), ["linked"]);
 });
 
-test("event coordinates take priority, while invalid event coordinates fall back to the venue", () => {
+test("the linked venue wins even when event coordinates are different or missing", () => {
   const venues = [{ id: 1, ...position }];
   const events = [
     { id: "elsewhere", venueId: 1, latitude: 10, longitude: 2 },
     { id: "fallback", venueId: "api_1", latitude: null, longitude: null },
   ];
-  assert.deepEqual(nearbyEvents(events, venues, position, 10).map((e) => e.id), ["fallback"]);
+  const result = nearbyEvents(events, venues, position, 10);
+  assert.deepEqual(result.map((e) => e.id), ["elsewhere", "fallback"]);
+  assert.ok(result.every((event) => event.distanceKm === 0));
 });
 
 test("invalid position or radius never produces fictitious nearby results", () => {
-  const events = [{ id: "near", ...position }];
-  assert.deepEqual(nearbyEvents(events, [], { latitude: NaN, longitude: 1 }, 10), []);
-  for (const radius of [0, -1, NaN]) assert.deepEqual(nearbyEvents(events, [], position, radius), []);
+  const events = [{ id: "near", venueId: 1 }];
+  const venues = [{ id: 1, ...position }];
+  assert.deepEqual(nearbyEvents(events, venues, { latitude: NaN, longitude: 1 }, 10), []);
+  for (const radius of [0, -1, NaN]) assert.deepEqual(nearbyEvents(events, venues, position, radius), []);
+});
+
+test("a nearby event point cannot include an event whose actual venue is outside the radius", () => {
+  const events = [{ id: "wrong-point", venueId: 1, ...position }];
+  const venues = [{ id: 1, latitude: 10, longitude: 2 }];
+  assert.deepEqual(nearbyEvents(events, venues, position, 10), []);
+});
+
+test("missing or invalid venue positions cannot fall back to event coordinates", () => {
+  const events = [
+    { id: "no-link", ...position },
+    { id: "missing-venue", venueId: "missing", ...position },
+    { id: "no-gps", venueId: 1, ...position },
+    { id: "invalid-gps", venueId: 2, ...position },
+  ];
+  const venues = [
+    { id: 1, latitude: null, longitude: null },
+    { id: 2, latitude: 91, longitude: 0 },
+  ];
+  assert.deepEqual(nearbyEvents(events, venues, position, 10), []);
+});
+
+test("venue coordinate updates immediately change eligibility and displayed distance", () => {
+  const events = [{ id: "linked", venueId: 1, ...position }];
+  assert.equal(nearbyEvents(events, [{ id: 1, ...position }], position, 10)[0].distanceKm, 0);
+  assert.deepEqual(nearbyEvents(events, [{ id: 1, latitude: 10, longitude: 2 }], position, 10), []);
+});
+
+test("events exactly on the radius boundary are included and those beyond it are excluded", () => {
+  const events = [{ id: "linked", venueId: 1 }];
+  const venue = { id: 1, latitude: 6.14, longitude: 1.22 };
+  const boundary = distanceKm(position, venue);
+  assert.equal(nearbyEvents(events, [venue], position, boundary).length, 1);
+  assert.equal(nearbyEvents(events, [venue], position, boundary - 0.001).length, 0);
 });

@@ -6,8 +6,6 @@ export interface Coordinates {
 export interface LocatedEvent {
   id: string;
   venueId?: string | number | null;
-  latitude?: number | null;
-  longitude?: number | null;
 }
 
 export interface LocatedVenue {
@@ -44,10 +42,10 @@ export function nearbyEvents<T extends LocatedEvent>(
   const venueMap = new Map(venues.map((venue) => [String(venue.id), venue]));
   return events.flatMap((event) => {
     const venue = event.venueId == null ? undefined : venueMap.get(String(event.venueId).replace(/^api_/, ""));
-    // An event's own position wins; otherwise use its actual venue, not its city centre.
-    const destination = validCoordinates(event) ? event : venue && validCoordinates(venue) ? venue : null;
-    if (!destination) return [];
-    const distance = distanceKm(position, destination);
+    // The linked venue is the source of truth, even when the event has a
+    // different or outdated position. Never substitute a city or event point.
+    if (!venue || !validCoordinates(venue)) return [];
+    const distance = distanceKm(position, venue);
     return distance <= radiusKm ? [{ ...event, distanceKm: distance }] : [];
   }).sort((left, right) => left.distanceKm - right.distanceKm);
 }

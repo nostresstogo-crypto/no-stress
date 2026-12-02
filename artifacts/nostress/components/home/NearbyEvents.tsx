@@ -176,7 +176,7 @@ export function NearbyEvents({ events, venues, loading, eventsError, onRetry, la
         <View style={[styles.message, { backgroundColor: C.card2 }]} testID="nearby-empty">
           <Ionicons name="compass-outline" size={24} color={C.gold} />
           <Text style={[styles.messageText, { color: C.textMuted }]}>
-            {isFr ? `Aucun événement géolocalisé dans un rayon de ${radius} km avec ces filtres. Élargissez le rayon ou ajustez les filtres.` : `No geolocated events within ${radius} km with these filters. Increase the radius or adjust the filters.`}
+            {isFr ? `Aucun événement dont le lieu est géolocalisé dans un rayon de ${radius} km avec ces filtres. Les lieux sans coordonnées GPS ne peuvent pas être inclus.` : `No events at geolocated venues within ${radius} km with these filters. Venues without GPS coordinates cannot be included.`}
           </Text>
         </View>
       )}

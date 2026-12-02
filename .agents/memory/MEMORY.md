@@ -4,3 +4,4 @@
 - [eas-update-env-vars](eas-update-env-vars.md) — EXPO_PUBLIC_* vars must be set at eas update time; use scripts/eas-update.js wrapper.
 - [Reprise d’inscription](registration-credentials.md) — conserver le mot de passe initial ou passer par la récupération, jamais le remplacer sur simple réinscription.
 - [Accès refusé et session](auth-permission-semantics.md) — un refus de rôle doit répondre 403, pas 401 : sinon un utilisateur connecté peut être déconnecté.
+- [Distance des événements](event-venue-distance.md) — la recherche par rayon utilise les coordonnées du lieu associé, pas celles de l’événement.
