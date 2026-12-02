@@ -12,11 +12,11 @@ function stripTrailingSlash(value: string): string {
 }
 
 function resolveBase(
-  explicitEnvKey: "EXPO_PUBLIC_API_BASE" | "EXPO_PUBLIC_WEB_BASE",
+  explicitEnvValue: string | undefined,
   extraKey: keyof ExtraConfig,
   replitSuffix: string,
 ): string {
-  const explicit = process.env[explicitEnvKey];
+  const explicit = explicitEnvValue?.trim();
   if (explicit) return stripTrailingSlash(explicit);
   const fromExtra = extra[extraKey];
   if (fromExtra) return stripTrailingSlash(fromExtra);
@@ -25,8 +25,10 @@ function resolveBase(
   return `http://localhost:8080${replitSuffix}`;
 }
 
-export const API_BASE = resolveBase("EXPO_PUBLIC_API_BASE", "apiBase", "/api");
-export const WEB_BASE = resolveBase("EXPO_PUBLIC_WEB_BASE", "webBase", "/nostress-web");
+// Expo only inlines EXPO_PUBLIC_* variables accessed with literal dot notation.
+// Do not replace these with process.env[key]: native bundles have no Node env.
+export const API_BASE = resolveBase(process.env.EXPO_PUBLIC_API_BASE, "apiBase", "/api");
+export const WEB_BASE = resolveBase(process.env.EXPO_PUBLIC_WEB_BASE, "webBase", "/nostress-web");
 
 if (typeof console !== "undefined") {
   console.log("[apiBase] API_BASE =", API_BASE);

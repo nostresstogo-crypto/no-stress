@@ -10,6 +10,7 @@ out-tsc
 
 # dependencies
 node_modules
+/generated-artifacts/
 
 # IDEs and editors
 /.idea

@@ -7,3 +7,4 @@
 - [Distance des événements](event-venue-distance.md) — la recherche par rayon utilise les coordonnées du lieu associé, pas celles de l’événement.
 - [Proximité sur l’accueil](home-nearby-venues.md) — présenter les lieux à proximité, sans exiger qu’un événement y soit associé.
 - [Diagnostic des uploads vidéo](video-upload-diagnosis.md) — un test rejeté ne valide pas l’écriture ; distinguer réception, stockage et réponse avant de conclure.
+- [Configuration mobile statique](mobile-static-config.md) — éviter le chargeur TypeScript pour les adresses publiques ; préserver les variantes d’environnement via Metro.
