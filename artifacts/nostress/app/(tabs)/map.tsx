@@ -99,9 +99,9 @@ function buildLeafletHtml(
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; width: 100%; background: #000; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  html, body { height: 100%; width: 100%; background: #f2f1ee; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
   #map { width: 100%; height: 100%; }
-  .leaflet-container { background: #000 !important; }
+  .leaflet-container { background: #f2f1ee !important; }
 
   .leaflet-popup-content-wrapper {
     background: ${cardBg};
@@ -239,16 +239,15 @@ function esc(s) {
 
 var map = L.map('map', {
   zoomControl: false,
-  attributionControl: false,
+  attributionControl: true,
   preferCanvas: false,
 }).setView([8.6, 1.0], 7);
 
-/* CartoDB Dark Matter — fond noir uniquement Togo */
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+/* OpenStreetMap standard raster tiles — no API key required */
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   minZoom: 6,
-  subdomains: 'abcd',
-  attribution: '&copy; CartoDB',
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 }).addTo(map);
 
 /* Limiter la carte aux bounds du Togo */
@@ -598,6 +597,9 @@ export default function MapScreen() {
   const styles = useMemo(() => makeStyles(C), [C]);
   const { lang, selectedCity, setSelectedCity, configCities, configVenueTypes } = useApp();
   const insets = useSafeAreaInsets();
+  // Reserve space for the absolutely positioned tab bar (50pt + native inset;
+  // the web tab bar is explicitly 84px tall in the tab layout).
+  const tabBarHeight = Platform.OS === "web" ? 84 : 50 + insets.bottom;
   const topInset = Platform.OS === "web" ? 67 : insets.top;
 
   const [selectedType, setSelectedType] = useState("");
@@ -765,7 +767,7 @@ export default function MapScreen() {
   }, [selectedCity, configCities]);
 
   return (
-    <View style={[styles.root, { backgroundColor: C.bg }]}>
+    <View style={[styles.root, { backgroundColor: C.bg, paddingBottom: tabBarHeight }]}>
       {/* Top header */}
       <View style={[styles.header, { paddingTop: topInset + 10, backgroundColor: C.bg, borderBottomColor: C.border }]}>
         <View style={styles.headerRow}>
@@ -897,95 +899,96 @@ export default function MapScreen() {
         onRequestLocation={() => requestUserLocation()}
       />
 
-      {/* Map */}
+      {/* Map and results */}
       <View style={styles.mapContainer}>
-        <MapWebView
-          ref={mapRef}
-          key={`${mapKey}-${filteredVenues.map((v) => v.id).join(",")}-${userLocation ? "u" : "n"}`}
-          htmlContent={htmlContent}
-          style={styles.map}
-          onMessage={handleMessage}
-        />
+        <View style={styles.mapSurface}>
+          <MapWebView
+            ref={mapRef}
+            key={`${mapKey}-${filteredVenues.map((v) => v.id).join(",")}-${userLocation ? "u" : "n"}`}
+            htmlContent={htmlContent}
+            style={styles.map}
+            onMessage={handleMessage}
+          />
 
-        {/* Locate-me floating button */}
-        <TouchableOpacity
-          style={[
-            styles.locateBtn,
-            {
-              backgroundColor: C.card,
-              borderColor: userLocation ? C.lavender : C.border,
-              top: selectedVenue ? 156 : 12,
-            },
-          ]}
-          onPress={flyToUser}
-          activeOpacity={0.8}
-          accessibilityLabel={lang === "fr" ? "Me localiser" : "Locate me"}
-        >
-          {locationStatus === "requesting" ? (
-            <ActivityIndicator size="small" color={C.lavender} />
-          ) : (
-            <Ionicons
-              name={
-                locationStatus === "denied" || locationStatus === "error"
-                  ? "locate-outline"
-                  : "locate"
-              }
-              size={20}
-              color={userLocation ? C.lavender : C.gold}
-            />
-          )}
-        </TouchableOpacity>
+          {/* Locate-me floating button */}
+          <TouchableOpacity
+            style={[
+              styles.locateBtn,
+              {
+                backgroundColor: C.card,
+                borderColor: userLocation ? C.lavender : C.border,
+                top: selectedVenue ? 156 : 12,
+              },
+            ]}
+            onPress={flyToUser}
+            activeOpacity={0.8}
+            accessibilityLabel={lang === "fr" ? "Me localiser" : "Locate me"}
+          >
+            {locationStatus === "requesting" ? (
+              <ActivityIndicator size="small" color={C.lavender} />
+            ) : (
+              <Ionicons
+                name={
+                  locationStatus === "denied" || locationStatus === "error"
+                    ? "locate-outline"
+                    : "locate"
+                }
+                size={20}
+                color={userLocation ? C.lavender : C.gold}
+              />
+            )}
+          </TouchableOpacity>
 
-        {/* Venue bottom card */}
-        {selectedVenue && (
-          <View style={[styles.venueCard, { backgroundColor: C.card, borderColor: C.border }]}>
-            <TouchableOpacity
-              style={[styles.venueCardClose, { backgroundColor: C.border }]}
-              onPress={() => setSelectedVenue(null)}
-            >
-              <Ionicons name="close" size={16} color={C.textMuted} />
-            </TouchableOpacity>
+          {/* Venue details remain over the map when a pin is selected */}
+          {selectedVenue && (
+            <View style={[styles.venueCard, { backgroundColor: C.card, borderColor: C.border }]}>
+              <TouchableOpacity
+                style={[styles.venueCardClose, { backgroundColor: C.border }]}
+                onPress={() => setSelectedVenue(null)}
+              >
+                <Ionicons name="close" size={16} color={C.textMuted} />
+              </TouchableOpacity>
 
-            <View style={styles.venueCardContent}>
-              <View style={[styles.venueMarkerIcon, { backgroundColor: C.lavender }]}>
-                <Text style={[styles.venueMarkerLetter, { color: C.bg }]}>N</Text>
+              <View style={styles.venueCardContent}>
+                <View style={[styles.venueMarkerIcon, { backgroundColor: C.lavender }]}>
+                  <Text style={[styles.venueMarkerLetter, { color: C.bg }]}>N</Text>
+                </View>
+                <View style={styles.venueCardInfo}>
+                  <View style={styles.venueNameRow}>
+                    <Text style={[styles.venueName, { color: C.text }]} numberOfLines={1}>
+                      {selectedVenue.name}
+                    </Text>
+                    {selectedVenue.isVerified && (
+                      <Ionicons name="checkmark-circle" size={15} color={C.gold} />
+                    )}
+                  </View>
+                  <View style={[styles.venueTypePill, { backgroundColor: C.lavender + "18", borderColor: C.lavender + "40" }]}>
+                    <Text style={[styles.venueType, { color: C.lavender }]}>{selectedVenue.type}</Text>
+                  </View>
+                  <View style={styles.venueAddressRow}>
+                    <Ionicons name="location-outline" size={11} color={C.textMuted} />
+                    <Text style={[styles.venueAddress, { color: C.textMuted }]} numberOfLines={1}>
+                      {selectedVenue.city} · {selectedVenue.address}
+                    </Text>
+                  </View>
+                </View>
               </View>
-              <View style={styles.venueCardInfo}>
-                <View style={styles.venueNameRow}>
-                  <Text style={[styles.venueName, { color: C.text }]} numberOfLines={1}>
-                    {selectedVenue.name}
-                  </Text>
-                  {selectedVenue.isVerified && (
-                    <Ionicons name="checkmark-circle" size={15} color={C.gold} />
-                  )}
-                </View>
-                <View style={[styles.venueTypePill, { backgroundColor: C.lavender + "18", borderColor: C.lavender + "40" }]}>
-                  <Text style={[styles.venueType, { color: C.lavender }]}>{selectedVenue.type}</Text>
-                </View>
-                <View style={styles.venueAddressRow}>
-                  <Ionicons name="location-outline" size={11} color={C.textMuted} />
-                  <Text style={[styles.venueAddress, { color: C.textMuted }]} numberOfLines={1}>
-                    {selectedVenue.city} · {selectedVenue.address}
-                  </Text>
-                </View>
-              </View>
+
+              <TouchableOpacity
+                style={[styles.detailsBtn, { backgroundColor: C.lavender }]}
+                onPress={() => safePush(`/venue/${selectedVenue.id}` as any)}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.detailsBtnText, { color: C.bg }]}>
+                  {lang === "fr" ? "Voir les détails" : "View details"}
+                </Text>
+                <Ionicons name="arrow-forward" size={15} color={C.bg} />
+              </TouchableOpacity>
             </View>
+          )}
+        </View>
 
-            <TouchableOpacity
-              style={[styles.detailsBtn, { backgroundColor: C.lavender }]}
-              onPress={() => safePush(`/venue/${selectedVenue.id}` as any)}
-              activeOpacity={0.85}
-            >
-              <Text style={[styles.detailsBtnText, { color: C.bg }]}>
-                {lang === "fr" ? "Voir les détails" : "View details"}
-              </Text>
-              <Ionicons name="arrow-forward" size={15} color={C.bg} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Floating venue list */}
-        <VenueList
+        <VenueResultsStrip
           items={venuesWithDistance}
           selectedVenue={selectedVenue}
           lang={lang}
@@ -999,7 +1002,7 @@ export default function MapScreen() {
 
 type VenueWithDistance = { venue: Venue; distanceKm: number | null };
 
-function VenueList({
+function VenueResultsStrip({
   items, selectedVenue, lang, hasUserLocation, onSelect,
 }: {
   items: VenueWithDistance[];
@@ -1008,17 +1011,22 @@ function VenueList({
   hasUserLocation: boolean;
   onSelect: (v: Venue) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const C = useColors();
-  const list = useMemo(() => makeListStyles(C), [C]);
+  const list = useMemo(() => makeResultsStyles(C), [C]);
 
   const title = hasUserLocation
     ? lang === "fr" ? "Près de vous" : "Nearby"
-    : lang === "fr" ? "Liste" : "List";
+    : lang === "fr" ? "Lieux" : "Venues";
 
   return (
-    <View style={[list.container, { backgroundColor: C.card, borderColor: C.border }]}>
-      <TouchableOpacity style={list.toggle} onPress={() => setOpen(!open)}>
+    <View style={[list.container, { backgroundColor: C.card, borderTopColor: C.border }]}>
+      <TouchableOpacity
+        style={list.toggle}
+        onPress={() => setOpen((value) => !value)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+      >
         <Ionicons
           name={hasUserLocation ? "navigate" : "list"}
           size={16}
@@ -1027,68 +1035,85 @@ function VenueList({
         <Text style={[list.toggleText, { color: C.text }]}>
           {title} ({items.length})
         </Text>
-        <Ionicons name={open ? "chevron-down" : "chevron-up"} size={14} color={C.textMuted} />
+        <Ionicons name={open ? "chevron-down" : "chevron-up"} size={16} color={C.textMuted} />
       </TouchableOpacity>
-      {open && (
-        <ScrollView style={list.scroll} showsVerticalScrollIndicator={false}>
-          {items.map(({ venue: v, distanceKm }) => {
+      {open && (items.length > 0 ? (
+        <FlatList
+          horizontal
+          data={items}
+          style={list.flatList}
+          keyExtractor={({ venue }) => venue.id}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={list.results}
+          renderItem={({ item: { venue: v, distanceKm } }) => {
             const active = selectedVenue?.id === v.id;
             return (
               <TouchableOpacity
                 key={v.id}
-                style={[list.item, active && { backgroundColor: C.gold + "12" }, { borderTopColor: C.border }]}
-                onPress={() => { onSelect(v); setOpen(false); }}
+                style={[list.item, { backgroundColor: active ? C.gold + "12" : C.card2, borderColor: active ? C.gold : C.border }]}
+                onPress={() => onSelect(v)}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel={`${v.name}, ${v.city}, ${v.type}${distanceKm != null ? `, ${formatDistance(distanceKm, lang)}` : ""}`}
               >
-                <View style={[list.dot, { backgroundColor: active ? C.gold : C.lavender }]} />
+                <View style={list.itemTop}>
+                  <View style={[list.dot, { backgroundColor: active ? C.gold : C.lavender }]} />
+                  {distanceKm != null && (
+                    <View style={[list.distBadge, { backgroundColor: C.lavender + "1f", borderColor: C.lavender + "44" }]}>
+                      <Text style={[list.distText, { color: C.lavender }]}>
+                        {formatDistance(distanceKm, lang)}
+                      </Text>
+                    </View>
+                  )}
+                </View>
                 <View style={list.itemInfo}>
                   <Text style={[list.itemName, { color: C.text }]} numberOfLines={1}>{v.name}</Text>
                   <Text style={[list.itemSub, { color: C.textMuted }]} numberOfLines={1}>
                     {v.city} · {v.type}
                   </Text>
                 </View>
-                {distanceKm != null && (
-                  <View style={[list.distBadge, { backgroundColor: C.lavender + "1f", borderColor: C.lavender + "44" }]}>
-                    <Text style={[list.distText, { color: C.lavender }]}>
-                      {formatDistance(distanceKm, lang)}
-                    </Text>
-                  </View>
-                )}
-                {v.isVerified && distanceKm == null && (
-                  <Ionicons name="checkmark-circle" size={14} color={C.gold} />
-                )}
               </TouchableOpacity>
             );
-          })}
-        </ScrollView>
-      )}
+          }}
+        />
+      ) : (
+        <View style={list.empty}>
+          <Ionicons name="map-outline" size={18} color={C.textMuted} />
+          <Text style={[list.emptyText, { color: C.textMuted }]}>
+            {lang === "fr" ? "Aucun lieu pour ces filtres" : "No venues match these filters"}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
 
-const makeListStyles = (C: ColorPalette) => StyleSheet.create({
+const makeResultsStyles = (C: ColorPalette) => StyleSheet.create({
   container: {
-    position: "absolute", bottom: 12, left: 12,
-    width: 220, borderRadius: 14, borderWidth: 1,
-    overflow: "hidden", maxHeight: 280,
-    shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 }, elevation: 10,
+    borderTopWidth: 1,
+    paddingBottom: 7,
   },
-  toggle: { flexDirection: "row", alignItems: "center", padding: 12, gap: 8 },
+  toggle: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 11, paddingBottom: 9, gap: 8 },
   toggleText: { flex: 1, fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  scroll: { maxHeight: 220 },
-  item: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 10, gap: 10, borderTopWidth: 1 },
+  flatList: { height: 92 },
+  results: { paddingHorizontal: 14, paddingBottom: 5, gap: 9 },
+  item: {
+    width: 204, height: 78, borderRadius: 13, borderWidth: 1,
+    paddingHorizontal: 11, paddingVertical: 9, justifyContent: "space-between",
+  },
+  itemTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   dot: { width: 8, height: 8, borderRadius: 4, flexShrink: 0 },
-  itemInfo: { flex: 1, gap: 2, minWidth: 0 },
-  itemName: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  itemInfo: { gap: 3, minWidth: 0, marginTop: 7 },
+  itemName: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   itemSub: { fontSize: 10, fontFamily: "Inter_400Regular" },
   distBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
+    paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8,
     borderWidth: 1,
     flexShrink: 0,
   },
   distText: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 0.2 },
+  empty: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 18 },
+  emptyText: { fontSize: 12, fontFamily: "Inter_400Regular" },
 });
 
 const makeStyles = (C: ColorPalette) => StyleSheet.create({
@@ -1125,7 +1150,8 @@ const makeStyles = (C: ColorPalette) => StyleSheet.create({
   typePillText: { fontSize: 11, fontFamily: "Inter_500Medium" },
   typePillTextActive: { fontFamily: "Inter_700Bold" },
 
-  mapContainer: { flex: 1, position: "relative" },
+  mapContainer: { flex: 1, minHeight: 0 },
+  mapSurface: { flex: 1, position: "relative", minHeight: 0 },
   map: { flex: 1 },
 
   venueCard: {
