@@ -190,6 +190,17 @@ describe("venue video ad administration", () => {
     await expect((await storage.getObjectEntityFile(objectPath)).exists()).resolves.toBe(true);
   });
 
+  it("receives and writes a 12 MiB MP4 through the actual local upload route", async () => {
+    const video = Buffer.alloc(12 * 1024 * 1024, 7);
+    mp4.copy(video);
+    const { put, objectPath } = await uploadVideo(video);
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ ok: true, objectPath });
+    const stored = await storage.getObjectEntityFile(objectPath);
+    expect(await stored.getSize()).toBe(video.length);
+    expect(await stored.getContentType()).toBe("video/mp4");
+  });
+
   it("does not advertise venues whose partner is no longer publicly visible", async () => {
     state.activePartnerIds = [];
     const response = await fetch(`${base}/venue-video-ads`);

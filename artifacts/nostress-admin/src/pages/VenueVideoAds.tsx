@@ -55,7 +55,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { getAdminAssetUrl } from "@/lib/api";
+import { getAdminAssetUrl, getAdminVideoUploadUrl } from "@/lib/api";
 import { uploadAdVideo, withVideoAdTimeout } from "@/lib/videoAdUpload";
 
 const formSchema = z.object({
@@ -208,7 +208,7 @@ export default function VenueVideoAds() {
     uploadController.current = controller;
     setUploadProgress(0);
     try {
-      await uploadAdVideo(upload.uploadURL, file, {
+      await uploadAdVideo(getAdminVideoUploadUrl(upload.uploadURL), file, {
         signal: controller.signal,
         onProgress: setUploadProgress,
       });

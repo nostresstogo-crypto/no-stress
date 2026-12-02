@@ -4,6 +4,7 @@ import {
   setBaseUrl,
   setOnUnauthorized,
 } from "@workspace/api-client-react";
+import { resolveAdVideoUploadUrl } from "./videoAdUpload";
 
 const API_BASE = import.meta.env.VITE_API_BASE ||
   (import.meta.env.PROD
@@ -42,6 +43,15 @@ setOnUnauthorized(() => _logoutCallback?.());
 
 export function getAdminAssetUrl(objectPath: string): string {
   return `${API_BASE}/storage${objectPath}`;
+}
+
+export function getAdminVideoUploadUrl(signedUrl: string): string {
+  return resolveAdVideoUploadUrl(signedUrl, {
+    apiBase: API_BASE,
+    pageUrl: window.location.href,
+    // Only the root-hosted VPS admin has this documented nginx proxy.
+    useSameOriginProxy: import.meta.env.PROD && import.meta.env.BASE_URL === "/",
+  });
 }
 
 async function refreshAccessToken(): Promise<string | null> {

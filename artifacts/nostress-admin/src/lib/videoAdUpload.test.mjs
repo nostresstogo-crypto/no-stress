@@ -1,6 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { uploadAdVideo, withVideoAdTimeout } from "./videoAdUpload.ts";
+import { resolveAdVideoUploadUrl, uploadAdVideo, withVideoAdTimeout } from "./videoAdUpload.ts";
+
+const proxyOptions = {
+  apiBase: "https://api.example/api",
+  pageUrl: "https://admin.example/publicites-lieux",
+  useSameOriginProxy: true,
+};
+
+test("local video upload uses the admin proxy, preserving the exact signed query", () => {
+  const path = "/api/storage/video-uploads/local/abc-123?exp=123&token=a%2Fb%2Bc";
+  const resolved = resolveAdVideoUploadUrl(`https://api.example${path}`, proxyOptions);
+  assert.equal(resolved, path);
+  assert.equal(new URL(resolved, proxyOptions.pageUrl).origin, "https://admin.example");
+});
+
+test("development preview keeps direct upload URLs", () => {
+  const url = "https://api.example/api/storage/video-uploads/local/abc?exp=123&token=example";
+  assert.equal(resolveAdVideoUploadUrl(url, { ...proxyOptions, useSameOriginProxy: false }), url);
+});
+
+test("external object storage and unrelated local paths are never rewritten", () => {
+  for (const url of [
+    "https://storage.example/bucket/video?signature=example",
+    "https://other-api.example/api/storage/video-uploads/local/abc?token=example",
+    "https://api.example/api/storage/uploads/local/abc?token=example",
+    "https://api.example/api/admin/venue-video-ads",
+  ]) assert.equal(resolveAdVideoUploadUrl(url, proxyOptions), url);
+});
 
 class FakeXHR {
   static current;

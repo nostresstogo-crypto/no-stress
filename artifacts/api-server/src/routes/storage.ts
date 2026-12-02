@@ -1,4 +1,4 @@
-import { Router, type IRouter, type Request, type Response, raw } from "express";
+import { Router, type IRouter, type Request, type Response, type NextFunction, raw } from "express";
 import { Readable } from "stream";
 import sharp from "sharp";
 import { encode as blurhashEncode } from "blurhash";
@@ -137,6 +137,26 @@ router.put(
 // cannot be reused to place arbitrary video files on the server.
 router.put(
   "/storage/video-uploads/local/:id",
+  (req: Request, res: Response, next: NextFunction) => {
+    // Completion-only HTTP logs cannot tell a request that never reached
+    // Express from one stuck reading its body or writing to disk.
+    // Never log the signed URL, query string or authentication headers.
+    const started = Date.now();
+    req.log?.info({
+      uploadId: String(req.params.id),
+      contentLength: req.headers["content-length"],
+      stage: "request_started",
+    }, "Local video upload started");
+    req.once("aborted", () => {
+      req.log?.warn({ uploadId: String(req.params.id), elapsedMs: Date.now() - started }, "Local video upload body interrupted");
+    });
+    res.once("close", () => {
+      if (!res.writableFinished) {
+        req.log?.warn({ uploadId: String(req.params.id), elapsedMs: Date.now() - started }, "Local video upload response interrupted");
+      }
+    });
+    next();
+  },
   raw({ type: "*/*", limit: MAX_VIDEO_UPLOAD_BYTES }),
   async (req: Request, res: Response) => {
     try {
@@ -175,12 +195,14 @@ router.put(
         return;
       }
 
+      req.log?.info({ uploadId: id, bytes: body.length, stage: "body_received" }, "Local video upload body received");
       try {
         const { objectPath } = await objectStorageService.writeLocalUpload(
           id,
           Readable.from(body),
           contentType,
         );
+        req.log?.info({ uploadId: id, bytes: body.length, stage: "file_saved" }, "Local video upload file saved");
         res.status(200).json({ ok: true, objectPath });
       } catch (error: any) {
         if (error?.code === "EEXIST") {

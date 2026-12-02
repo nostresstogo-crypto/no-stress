@@ -1,3 +1,26 @@
+/**
+ * The deployed admin already proxies /api to the VPS API. Local upload tokens
+ * bind the file id/expiry/purpose, not the hostname, so preserve the signed
+ * path and query but send bytes through that same-origin proxy.
+ * External object storage and development URLs must remain untouched.
+ */
+export function resolveAdVideoUploadUrl(
+  signedUrl: string,
+  options: { apiBase: string; pageUrl: string; useSameOriginProxy: boolean },
+): string {
+  if (!options.useSameOriginProxy) return signedUrl;
+  const target = new URL(signedUrl, options.pageUrl);
+  const api = new URL(options.apiBase, options.pageUrl);
+  if (
+    target.origin === api.origin
+    && /^\/api\/storage\/video-uploads\/local\/[A-Za-z0-9_-]+$/.test(target.pathname)
+    && !target.username && !target.password
+  ) {
+    return target.pathname + target.search;
+  }
+  return signedUrl;
+}
+
 /** Bound the whole operation, including token refresh and response parsing. */
 export async function withVideoAdTimeout<T>(
   operation: (signal: AbortSignal) => Promise<T>,

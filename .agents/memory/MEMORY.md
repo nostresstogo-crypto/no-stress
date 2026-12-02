@@ -6,3 +6,4 @@
 - [Accès refusé et session](auth-permission-semantics.md) — un refus de rôle doit répondre 403, pas 401 : sinon un utilisateur connecté peut être déconnecté.
 - [Distance des événements](event-venue-distance.md) — la recherche par rayon utilise les coordonnées du lieu associé, pas celles de l’événement.
 - [Proximité sur l’accueil](home-nearby-venues.md) — présenter les lieux à proximité, sans exiger qu’un événement y soit associé.
+- [Diagnostic des uploads vidéo](video-upload-diagnosis.md) — un test rejeté ne valide pas l’écriture ; distinguer réception, stockage et réponse avant de conclure.
