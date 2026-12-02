@@ -18,6 +18,7 @@ import Managers from "@/pages/Managers";
 import Users from "@/pages/Users";
 import Reviews from "@/pages/Reviews";
 import Notifications from "@/pages/Notifications";
+import VenueVideoAds from "@/pages/VenueVideoAds";
 
 const queryClient = new QueryClient();
 
@@ -62,6 +63,9 @@ function Router() {
       </Route>
       <Route path="/publications">
         <ProtectedRoute component={Publications} />
+      </Route>
+      <Route path="/publicites-lieux">
+        <ProtectedRoute component={VenueVideoAds} />
       </Route>
       <Route path="/lieux">
         <ProtectedRoute component={Venues} />

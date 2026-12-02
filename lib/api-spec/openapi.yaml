@@ -211,6 +211,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Venue"
 
+  /venue-video-ads:
+    get:
+      operationId: getVenueVideoAds
+      tags: [venues]
+      summary: List active video advertisements for public venues
+      responses:
+        "200":
+          description: Active venue video advertisements
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenueVideoAdsListResponse"
+
   /cities:
     get:
       operationId: getCities
@@ -345,6 +358,128 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Event"
+
+  /admin/venue-video-ads:
+    get:
+      operationId: listAdminVenueVideoAds
+      tags: [admin]
+      summary: List venue video advertisements
+      responses:
+        "200":
+          description: All venue video advertisements
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenueVideoAdsListResponse"
+        "401":
+          description: Admin authentication required
+    post:
+      operationId: createAdminVenueVideoAd
+      tags: [admin]
+      summary: Create a venue video advertisement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VenueVideoAdInput"
+      responses:
+        "201":
+          description: Advertisement created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenueVideoAd"
+        "400":
+          description: Invalid venue or video path
+        "401":
+          description: Admin authentication required
+
+  /admin/venues:
+    get:
+      operationId: getAdminVenues
+      tags: [admin]
+      summary: List venues for administrator selection
+      responses:
+        "200":
+          description: Venues available to administrators
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminVenuesListResponse"
+        "401":
+          description: Admin authentication required
+
+  /admin/venue-video-ads/upload-url:
+    post:
+      operationId: requestAdminVenueVideoAdUpload
+      tags: [admin]
+      summary: Create a signed URL for a venue advertisement video
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoUploadInput"
+      responses:
+        "200":
+          description: Signed upload URL and object path
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoUploadResponse"
+        "400":
+          description: Unsupported video or file too large
+        "401":
+          description: Admin authentication required
+
+  /admin/venue-video-ads/{id}:
+    patch:
+      operationId: updateAdminVenueVideoAd
+      tags: [admin]
+      summary: Update a venue video advertisement
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VenueVideoAdUpdate"
+      responses:
+        "200":
+          description: Advertisement updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenueVideoAd"
+        "400":
+          description: Invalid update
+        "401":
+          description: Admin authentication required
+        "404":
+          description: Advertisement not found
+    delete:
+      operationId: deleteAdminVenueVideoAd
+      tags: [admin]
+      summary: Delete a venue video advertisement and its video
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Advertisement and video deleted
+        "401":
+          description: Admin authentication required
+        "404":
+          description: Advertisement not found
 
   /admin/events/{id}/reject:
     post:
@@ -710,6 +845,111 @@ components:
       required:
         - venues
         - total
+
+    VenueVideoAd:
+      type: object
+      properties:
+        id:
+          type: string
+        venueId:
+          type: string
+        venueName:
+          type: string
+        venueCity:
+          type: string
+        videoObjectPath:
+          type: string
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required: [id, venueId, venueName, venueCity, videoObjectPath, isActive, createdAt, updatedAt]
+
+    VenueVideoAdsListResponse:
+      type: object
+      properties:
+        ads:
+          type: array
+          items:
+            $ref: "#/components/schemas/VenueVideoAd"
+      required: [ads]
+
+    AdminVenueOption:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        city:
+          type: ["string", "null"]
+        status:
+          type: string
+      required: [id, name, status]
+
+    AdminVenuesListResponse:
+      type: object
+      properties:
+        venues:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminVenueOption"
+        total:
+          type: integer
+      required: [venues, total]
+
+    VenueVideoAdInput:
+      type: object
+      properties:
+        venueId:
+          type: string
+        videoObjectPath:
+          type: string
+        isActive:
+          type: boolean
+      required: [venueId, videoObjectPath]
+
+    VenueVideoAdUpdate:
+      type: object
+      properties:
+        venueId:
+          type: string
+        videoObjectPath:
+          type: string
+        isActive:
+          type: boolean
+
+    VideoUploadInput:
+      type: object
+      properties:
+        name:
+          type: string
+        size:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+        contentType:
+          type: string
+          enum: [video/mp4]
+      required: [name, size, contentType]
+
+    VideoUploadResponse:
+      type: object
+      properties:
+        uploadURL:
+          type: string
+        objectPath:
+          type: string
+      required: [uploadURL, objectPath]
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
 
     CreateVenueRequest:
       type: object

@@ -17,6 +17,7 @@ const IMAGE_CACHE_HEADERS = {
 const TRANSFORM_CACHE_HEADERS = {
   "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
 } as const;
+const MAX_VIDEO_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -132,6 +133,69 @@ router.put(
   },
 );
 
+// Admin video uploads use a separate signed route so a public image-upload URL
+// cannot be reused to place arbitrary video files on the server.
+router.put(
+  "/storage/video-uploads/local/:id",
+  raw({ type: "*/*", limit: MAX_VIDEO_UPLOAD_BYTES }),
+  async (req: Request, res: Response) => {
+    try {
+      const id = String((req.params as any).id || "");
+      const exp = Number(req.query.exp);
+      const token = String(req.query.token || "");
+      if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) {
+        res.status(400).json({ error: "Identifiant de fichier invalide." });
+        return;
+      }
+      if (!exp || !token) {
+        res.status(400).json({ error: "URL de téléversement invalide." });
+        return;
+      }
+      if (Math.floor(Date.now() / 1000) > exp) {
+        res.status(410).json({ error: "URL de téléversement expirée." });
+        return;
+      }
+      if (!verifyLocalUploadToken(id, exp, token, "video")) {
+        res.status(403).json({ error: "URL de téléversement non autorisée." });
+        return;
+      }
+
+      const body = req.body as Buffer | undefined;
+      if (!body || !Buffer.isBuffer(body) || body.length === 0) {
+        res.status(400).json({ error: "La vidéo est vide." });
+        return;
+      }
+      if (body.length > MAX_VIDEO_UPLOAD_BYTES) {
+        res.status(413).json({ error: "La vidéo ne doit pas dépasser 20 Mo." });
+        return;
+      }
+      const contentType = String(req.headers["content-type"] || "");
+      if (contentType.toLowerCase() !== "video/mp4" || !isMp4Buffer(body)) {
+        res.status(400).json({ error: "Seules les vidéos MP4 valides sont acceptées." });
+        return;
+      }
+
+      try {
+        const { objectPath } = await objectStorageService.writeLocalUpload(
+          id,
+          Readable.from(body),
+          contentType,
+        );
+        res.status(200).json({ ok: true, objectPath });
+      } catch (error: any) {
+        if (error?.code === "EEXIST") {
+          res.status(409).json({ error: "Ce fichier a déjà été téléversé." });
+          return;
+        }
+        throw error;
+      }
+    } catch (error) {
+      (req as any).log?.error({ err: error }, "Error writing local video upload");
+      res.status(500).json({ error: "Impossible d'enregistrer la vidéo." });
+    }
+  },
+);
+
 /**
  * GET /api/storage/transform?path=/storage/objects/...&w=400&h=300&q=80
  *
@@ -200,21 +264,64 @@ router.get("/storage/transform", async (req: Request, res: Response) => {
   }
 });
 
+function parseByteRange(header: string, size: number): { start: number; end: number } | null {
+  if (size <= 0 || !header.startsWith("bytes=") || header.includes(",")) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
+  if (!match || (!match[1] && !match[2])) return null;
+
+  let start: number;
+  let end: number;
+  if (!match[1]) {
+    const suffixLength = Number(match[2]);
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) return null;
+    start = Math.max(0, size - suffixLength);
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] ? Number(match[2]) : size - 1;
+  }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= size || end < start) {
+    return null;
+  }
+  return { start, end: Math.min(end, size - 1) };
+}
+
+async function streamObject(req: Request, res: Response, file: Awaited<ReturnType<ObjectStorageService["getObjectEntityFile"]>>) {
+  const size = await file.getSize();
+  let range: { start: number; end: number } | undefined;
+  if (req.headers.range) {
+    const parsed = size == null ? null : parseByteRange(req.headers.range, size);
+    if (!parsed || size == null) {
+      res.setHeader("Accept-Ranges", "bytes");
+      if (size != null) res.setHeader("Content-Range", `bytes */${size}`);
+      res.status(416).end();
+      return;
+    }
+    range = parsed;
+  }
+  const response = await objectStorageService.downloadObject(file, 300, range);
+  res.status(response.status);
+  response.headers.forEach((value, key) => res.setHeader(key, value));
+  const contentType = (await file.getContentType()) || "application/octet-stream";
+  res.setHeader("Cache-Control", contentType.startsWith("video/") ? "public, max-age=300" : IMAGE_CACHE_HEADERS["Cache-Control"]);
+  if (response.body) {
+    Readable.fromWeb(response.body as any).pipe(res);
+  } else {
+    res.end();
+  }
+}
+
+function isMp4Buffer(body: Buffer): boolean {
+  return body.length >= 12 && body.toString("ascii", 4, 8) === "ftyp";
+}
+
 router.get("/storage/public-objects/*filePath", async (req: Request, res: Response) => {
   try {
     const raw = (req.params as any).filePath;
     const filePath = Array.isArray(raw) ? raw.join("/") : raw;
     const file = await objectStorageService.searchPublicObject(filePath);
     if (!file) return res.status(404).json({ error: "File not found" });
-    const response = await objectStorageService.downloadObject(file);
-    res.status(response.status);
-    response.headers.forEach((value, key) => res.setHeader(key, value));
-    Object.entries(IMAGE_CACHE_HEADERS).forEach(([k, v]) => res.setHeader(k, v));
-    if (response.body) {
-      Readable.fromWeb(response.body as any).pipe(res);
-    } else {
-      res.end();
-    }
+    await streamObject(req, res, file as any);
     return;
   } catch (error) {
     (req as any).log?.error({ err: error }, "Error serving public object");
@@ -228,15 +335,7 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     const wildcardPath = Array.isArray(raw) ? raw.join("/") : raw;
     const objectPath = `/objects/${wildcardPath}`;
     const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
-    const response = await objectStorageService.downloadObject(objectFile);
-    res.status(response.status);
-    response.headers.forEach((value, key) => res.setHeader(key, value));
-    Object.entries(IMAGE_CACHE_HEADERS).forEach(([k, v]) => res.setHeader(k, v));
-    if (response.body) {
-      Readable.fromWeb(response.body as any).pipe(res);
-    } else {
-      res.end();
-    }
+    await streamObject(req, res, objectFile);
     return;
   } catch (error) {
     if (error instanceof ObjectNotFoundError) {

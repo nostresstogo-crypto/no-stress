@@ -7,11 +7,11 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AppState,
   Dimensions,
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -20,6 +20,9 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
+import { useEventListener } from "expo";
+import { VideoView, useVideoPlayer } from "expo-video";
 import { useColors } from "@/context/AppContext";
 import { ColorPalette } from "@/constants/colors";
 import { Fonts, FontSize, LetterSpacing, headingMedium, caption, bodySmall } from "@/constants/typography";
@@ -47,9 +50,21 @@ export interface CarouselEvent {
   imageUrl?: string | null;
 }
 
+export interface CarouselVenueAd {
+  id: string;
+  type: "venue-ad";
+  venueId: string;
+  venueName: string;
+  venueCity?: string | null;
+  videoUrl: string;
+}
+
+export type CarouselItem = CarouselEvent | CarouselVenueAd;
+
 interface Props {
-  events: CarouselEvent[];
+  events: CarouselItem[];
   lang: string;
+  isVisible?: boolean;
 }
 
 function Dot({ active }: { active: boolean }) {
@@ -66,39 +81,63 @@ function Dot({ active }: { active: boolean }) {
   );
 }
 
-export function PremiumHeroCarousel({ events, lang }: Props) {
+export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
   const C = useColors();
   const [activeIdx, setActiveIdx] = useState(0);
+  const [appState, setAppState] = useState(AppState.currentState);
+  const [isFocused, setIsFocused] = useState(true);
   const listRef = useRef<FlatList>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPausedRef = useRef(false);
+  const canPlay = appState === "active" && isFocused && isVisible;
 
   const stopTimer = useCallback(() => {
     if (timerRef.current) {
-      clearInterval(timerRef.current);
+      clearTimeout(timerRef.current);
       timerRef.current = null;
     }
   }, []);
 
   const startTimer = useCallback(() => {
     stopTimer();
-    if (events.length <= 1) return;
-    timerRef.current = setInterval(() => {
-      if (isPausedRef.current) return;
-      setActiveIdx((prev) => {
-        const next = (prev + 1) % events.length;
-        try {
-          listRef.current?.scrollToIndex({ index: next, animated: true });
-        } catch {}
-        return next;
-      });
+    if (events.length <= 1 || !canPlay || isPausedRef.current) return;
+    const activeItem = events[activeIdx];
+    if (activeItem && "type" in activeItem && activeItem.type === "venue-ad") return;
+    timerRef.current = setTimeout(() => {
+      const next = (activeIdx + 1) % events.length;
+      setActiveIdx(next);
+      listRef.current?.scrollToIndex({ index: next, animated: true });
     }, AUTO_INTERVAL);
-  }, [events.length, stopTimer]);
+  }, [activeIdx, canPlay, events, stopTimer]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", setAppState);
+    return () => subscription.remove();
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    setIsFocused(true);
+    return () => setIsFocused(false);
+  }, []));
 
   useEffect(() => {
     startTimer();
     return stopTimer;
   }, [startTimer, stopTimer]);
+
+  useEffect(() => {
+    if (activeIdx >= events.length) {
+      setActiveIdx(0);
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }
+  }, [activeIdx, events.length]);
+
+  const advanceAfterAd = useCallback(() => {
+    if (events.length <= 1) return;
+    const next = (activeIdx + 1) % events.length;
+    setActiveIdx(next);
+    listRef.current?.scrollToIndex({ index: next, animated: true });
+  }, [activeIdx, events.length]);
 
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_W);
@@ -133,7 +172,18 @@ export function PremiumHeroCarousel({ events, lang }: Props) {
         decelerationRate="fast"
         snapToInterval={SCREEN_W}
         snapToAlignment="center"
-        renderItem={({ item }) => <HeroSlide item={item} lang={lang} C={C} />}
+        extraData={activeIdx}
+        renderItem={({ item, index }) => (
+          "type" in item && item.type === "venue-ad"
+            ? <VenueAdSlide
+                item={item}
+                lang={lang}
+                C={C}
+                isActive={index === activeIdx && canPlay}
+                onAdEnd={events.length > 1 ? advanceAfterAd : undefined}
+              />
+            : <HeroSlide item={item} lang={lang} C={C} />
+        )}
       />
 
       {/* Dots */}
@@ -144,6 +194,149 @@ export function PremiumHeroCarousel({ events, lang }: Props) {
           ))}
         </View>
       )}
+    </View>
+  );
+}
+
+function VenueAdSlide({
+  item,
+  lang,
+  C,
+  isActive,
+  onAdEnd,
+}: {
+  item: CarouselVenueAd;
+  lang: string;
+  C: ColorPalette;
+  isActive: boolean;
+  onAdEnd?: () => void;
+}) {
+  if (!isActive) {
+    return (
+      <View style={styles.slideOuter}>
+        <View style={[styles.card, { backgroundColor: C.card2, justifyContent: "center", alignItems: "center" }]}>
+          <Ionicons name="videocam-outline" size={32} color={C.gold} />
+          <Text style={[styles.adVenueName, { color: C.text }]} numberOfLines={1}>{item.venueName}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  return <ActiveVenueAdSlide item={item} lang={lang} C={C} onAdEnd={onAdEnd} />;
+}
+
+function ActiveVenueAdSlide({
+  item,
+  lang,
+  C,
+  onAdEnd,
+}: {
+  item: CarouselVenueAd;
+  lang: string;
+  C: ColorPalette;
+  onAdEnd?: () => void;
+}) {
+  const player = useVideoPlayer(item.videoUrl, (videoPlayer) => {
+    videoPlayer.loop = false;
+    videoPlayer.muted = false;
+    videoPlayer.play();
+  });
+  const videoViewRef = useRef<VideoView>(null);
+  const [isPlaying, setIsPlaying] = useState(player.playing);
+  const [isMuted, setIsMuted] = useState(player.muted);
+  const [hasError, setHasError] = useState(false);
+
+  useEventListener(player, "playingChange", ({ isPlaying: playing }) => setIsPlaying(playing));
+  useEventListener(player, "mutedChange", ({ muted }) => setIsMuted(muted));
+  useEventListener(player, "statusChange", ({ status }) => setHasError(status === "error"));
+  useEventListener(player, "playToEnd", () => {
+    if (onAdEnd) onAdEnd();
+    else player.replay();
+  });
+
+  const toggleAudio = () => {
+    const nextMuted = !player.muted;
+    player.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (!player.playing) player.play();
+  };
+
+  const discoverVenue = () => safePush(`/venue/api_${item.venueId}`);
+
+  return (
+    <View style={styles.slideOuter}>
+      <View style={styles.card}>
+        <VideoView
+          ref={videoViewRef}
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          nativeControls={false}
+          fullscreenOptions={{ enable: true, orientation: "landscape" }}
+        />
+        <LinearGradient
+          colors={["rgba(8,6,22,0.3)", "transparent", "rgba(8,6,22,0.78)"]}
+          locations={[0, 0.4, 1]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <View style={styles.adBadge}>
+          <Text style={styles.adBadgeText}>{lang === "fr" ? "SPONSORISÉ" : "SPONSORED"}</Text>
+        </View>
+        <View style={styles.adControls}>
+          <TouchableOpacity
+            style={styles.adControl}
+            onPress={toggleAudio}
+            accessibilityRole="button"
+            accessibilityLabel={isMuted ? (lang === "fr" ? "Activer le son" : "Turn sound on") : (lang === "fr" ? "Couper le son" : "Mute video")}
+            testID="venue-ad-audio-control"
+          >
+            <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={18} color="#fff" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.adControl}
+            onPress={() => { void videoViewRef.current?.enterFullscreen().catch(() => {}); }}
+            accessibilityRole="button"
+            accessibilityLabel={lang === "fr" ? "Agrandir la vidéo" : "Expand video"}
+            testID="venue-ad-fullscreen-control"
+          >
+            <Ionicons name="expand-outline" size={17} color="#fff" />
+          </TouchableOpacity>
+        </View>
+        {!isPlaying && !hasError ? (
+          <TouchableOpacity
+            style={styles.adPlayButton}
+            onPress={() => player.play()}
+            accessibilityRole="button"
+            accessibilityLabel={lang === "fr" ? "Lire la vidéo" : "Play video"}
+            testID="venue-ad-play-control"
+          >
+            <Ionicons name="play" size={24} color="#fff" />
+          </TouchableOpacity>
+        ) : null}
+        {hasError ? (
+          <View style={styles.adError} pointerEvents="none">
+            <Text style={styles.adErrorText}>{lang === "fr" ? "Vidéo indisponible" : "Video unavailable"}</Text>
+          </View>
+        ) : null}
+        <View style={styles.adContent}>
+          <View style={styles.adTextBlock}>
+            <Text style={styles.adVenueName} numberOfLines={1}>{item.venueName}</Text>
+            {item.venueCity ? <Text style={styles.adVenueCity} numberOfLines={1}>{item.venueCity}</Text> : null}
+          </View>
+          <TouchableOpacity
+            style={styles.adDiscover}
+            onPress={discoverVenue}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel={lang === "fr" ? `Découvrir ${item.venueName}` : `Discover ${item.venueName}`}
+            testID="venue-ad-discover"
+          >
+            <Text style={styles.adDiscoverText}>{lang === "fr" ? "Découvrir" : "Discover"}</Text>
+            <Ionicons name="arrow-forward" size={15} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      </View>
     </View>
   );
 }
@@ -235,6 +428,97 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "#1F2447",
   },
+  adBadge: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    borderRadius: 18,
+    backgroundColor: "rgba(8,6,22,0.82)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  adBadgeText: {
+    ...caption,
+    color: "#fff",
+    fontWeight: "700",
+    letterSpacing: LetterSpacing.wide,
+  },
+  adControls: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    flexDirection: "row",
+    gap: 8,
+  },
+  adControl: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(8,6,22,0.74)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+  },
+  adPlayButton: {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    width: 56,
+    height: 56,
+    marginLeft: -28,
+    marginTop: -28,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(8,6,22,0.72)",
+  },
+  adError: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  adErrorText: {
+    ...bodySmall,
+    color: "#fff",
+    backgroundColor: "rgba(8,6,22,0.78)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  adContent: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 12,
+    padding: 16,
+  },
+  adTextBlock: { flex: 1, gap: 4 },
+  adVenueName: {
+    ...headingMedium,
+    color: "#fff",
+    letterSpacing: LetterSpacing.tight,
+  },
+  adVenueCity: { ...bodySmall, color: "rgba(255,255,255,0.8)" },
+  adDiscover: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.3)",
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+  adDiscoverText: { ...bodySmall, fontFamily: Fonts.semiBold, color: "#fff" },
 
   /* Category badge */
   categoryBadge: {

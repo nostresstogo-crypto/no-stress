@@ -6,11 +6,14 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./adminVenueOption";
+export * from "./adminVenuesListResponse";
 export * from "./authResponse";
 export * from "./citiesListResponse";
 export * from "./city";
 export * from "./createEventRequest";
 export * from "./createVenueRequest";
+export * from "./errorResponse";
 export * from "./event";
 export * from "./eventsListResponse";
 export * from "./eventStatus";
@@ -43,3 +46,10 @@ export * from "./user";
 export * from "./userRole";
 export * from "./venue";
 export * from "./venuesListResponse";
+export * from "./venueVideoAd";
+export * from "./venueVideoAdInput";
+export * from "./venueVideoAdsListResponse";
+export * from "./venueVideoAdUpdate";
+export * from "./videoUploadInput";
+export * from "./videoUploadInputContentType";
+export * from "./videoUploadResponse";

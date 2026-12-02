@@ -1,3 +1,10 @@
+import {
+  setAuthRefreshHandler,
+  setAuthTokenGetter,
+  setBaseUrl,
+  setOnUnauthorized,
+} from "@workspace/api-client-react";
+
 const API_BASE = import.meta.env.VITE_API_BASE ||
   (import.meta.env.PROD
     ? "https://api.no-stress.net/api"
@@ -26,6 +33,15 @@ let _logoutCallback: (() => void) | null = null;
 
 export function setLogoutCallback(fn: (() => void) | null): void {
   _logoutCallback = fn;
+}
+
+setBaseUrl(API_BASE.replace(/\/api\/?$/, ""));
+setAuthTokenGetter(() => getAdminToken());
+setAuthRefreshHandler(refreshAccessToken);
+setOnUnauthorized(() => _logoutCallback?.());
+
+export function getAdminAssetUrl(objectPath: string): string {
+  return `${API_BASE}/storage${objectPath}`;
 }
 
 async function refreshAccessToken(): Promise<string | null> {
@@ -84,6 +100,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(error.error || `HTTP ${res.status}`);
   }
 
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 

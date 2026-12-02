@@ -138,6 +138,10 @@ Flow client (mobile) : pick image → POST `/api/storage/uploads/request-url` `{
 | GET | `/api/admin/registrations/stats?period=` | Bearer | Statistiques (day/week/month/year) |
 | POST | `/api/admin/events/:id/approve` | Bearer | Modération : approuver une publication |
 | POST | `/api/admin/events/:id/reject` | Bearer | Modération : rejeter une publication |
+| GET | `/api/venue-video-ads` | — | Publicités vidéo actives des lieux approuvés |
+| GET/POST | `/api/admin/venue-video-ads` | Bearer admin | Lister et créer les publicités vidéo de lieux |
+| POST | `/api/admin/venue-video-ads/upload-url` | Bearer admin | Préparer l'upload signé d'une vidéo MP4 (20 Mo max.) |
+| PATCH/DELETE | `/api/admin/venue-video-ads/:id` | Bearer admin | Modifier ou supprimer une publicité et son fichier |
 | GET | `/api/partners/:id/public` | — | Profil partenaire public + ses événements approuvés |
 | POST | `/api/account/deletion-request` | — | Demande de suppression (matching auto user/partner par email + email admin nostresstogo@gmail.com) |
 | POST | `/api/admin/deletion-requests/:id/delete-account` | Bearer | Supprime définitivement le compte lié + cascade DB + révoque sessions + email confirmation |
@@ -183,6 +187,7 @@ Toutes les données sont en mémoire (pas de DB). Les tableaux `partners`, `part
   - Affiche le nombre d'événements dans la ville sélectionnée
   - Persiste via AsyncStorage
 - Authentification client + partenaire + onboarding (3 slides : bienvenue, concert live, billetterie)
+- Publicités vidéo de lieux dans le carrousel d'accueil : lecture automatique avec son, commandes audio/plein écran, pause hors écran et lien vers le lieu
 - Sélecteur de ville (23 villes togolaises avec coordonnées GPS)
 - Splash screen animé : icônes flottantes, equalizer, pulse ring, palette lavender/coral/cyan
 - Mode sombre/clair/système
@@ -200,6 +205,7 @@ Toutes les données sont en mémoire (pas de DB). Les tableaux `partners`, `part
 - Suppression de publications (avec motif + email d'avertissement automatique)
 - Statistiques d'inscriptions : barres Recharts par jour/semaine/mois/année
 - Validation des lieux (`/lieux`) : liste filtrable (En attente / Approuvés / Rejetés), Approuver/Rejeter avec motif, GPS Google Maps, photo, partenaire
+- Publicités vidéo (`/publicites-lieux`) : upload MP4 local/persistant sur le VPS, association obligatoire à un lieu, activation, remplacement et suppression du fichier
 
 ### Site public (nostress-web)
 - Landing page marketing NoStress (sans section villes)
@@ -213,6 +219,7 @@ Toutes les données sont en mémoire (pas de DB). Les tableaux `partners`, `part
 - URL de base admin : `BASE_URL` strip `/nostress-admin` puis ajoute `/api`
 - expo-location v19 installé sur l'app mobile
 - expo-image-picker installé pour sélection d'images (galerie/caméra)
+- `expo-video` est une dépendance native : toute version mobile qui l'intègre requiert une nouvelle build native avant la mise à jour OTA (runtime `appVersion`).
 - Emails : SMTP via Brevo (smtp-relay.brevo.com:587), FROM nostresstogo@gmail.com
 - Emails envoyés : bienvenue, inscription partenaire, approbation/rejet, avertissement publication, suppression de compte
 - Toutes les entrées dynamiques dans les emails sont échappées (escapeHtml) contre l'injection HTML

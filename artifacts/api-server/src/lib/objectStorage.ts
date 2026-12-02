@@ -45,9 +45,10 @@ export interface StorageObject {
   exists(): Promise<boolean>;
   getContentType(): Promise<string | undefined>;
   getSize(): Promise<number | undefined>;
-  createReadStream(): NodeJS.ReadableStream;
+  createReadStream(options?: { start?: number; end?: number }): NodeJS.ReadableStream;
   getAclPolicy(): Promise<ObjectAclPolicy | null>;
   setAclPolicy(policy: ObjectAclPolicy): Promise<void>;
+  delete(): Promise<void>;
 }
 
 /* ─── GCS implementation (Replit sidecar) ────────────────────────────────── */
@@ -67,8 +68,8 @@ class GcsStorageObject implements StorageObject {
     const [m] = await this.file.getMetadata();
     return m.size ? Number(m.size) : undefined;
   }
-  createReadStream(): NodeJS.ReadableStream {
-    return this.file.createReadStream();
+  createReadStream(options?: { start?: number; end?: number }): NodeJS.ReadableStream {
+    return this.file.createReadStream(options);
   }
   async getAclPolicy(): Promise<ObjectAclPolicy | null> {
     const [m] = await this.file.getMetadata();
@@ -81,6 +82,10 @@ class GcsStorageObject implements StorageObject {
     await this.file.setMetadata({
       metadata: { [ACL_METADATA_KEY]: JSON.stringify(policy) },
     });
+  }
+
+  async delete(): Promise<void> {
+    await this.file.delete({ ignoreNotFound: true });
   }
 }
 
@@ -182,8 +187,8 @@ class LocalStorageObject implements StorageObject {
       return undefined;
     }
   }
-  createReadStream(): NodeJS.ReadableStream {
-    return createReadStream(this.absPath);
+  createReadStream(options?: { start?: number; end?: number }): NodeJS.ReadableStream {
+    return createReadStream(this.absPath, options);
   }
   async getAclPolicy(): Promise<ObjectAclPolicy | null> {
     return (await this.meta()).acl ?? null;
@@ -199,6 +204,13 @@ class LocalStorageObject implements StorageObject {
       JSON.stringify(cur, null, 2),
       "utf8",
     );
+  }
+
+  async delete(): Promise<void> {
+    await Promise.all([
+      fs.rm(this.absPath, { force: true }),
+      fs.rm(this.absPath + ".meta.json", { force: true }),
+    ]);
   }
 
   /**
@@ -289,17 +301,22 @@ function localStorageSecret(): string {
   // Dev-only fallback.
   return process.env.JWT_SECRET || "dev-only-storage-hmac-secret";
 }
-function signLocalUpload(objectId: string, expEpochSec: number): string {
+function signLocalUpload(
+  objectId: string,
+  expEpochSec: number,
+  kind: "image" | "video",
+): string {
   return createHmac("sha256", localStorageSecret())
-    .update(`${objectId}.${expEpochSec}`)
+    .update(`${objectId}.${expEpochSec}.${kind}`)
     .digest("hex");
 }
 export function verifyLocalUploadToken(
   objectId: string,
   expEpochSec: number,
   token: string,
+  kind: "image" | "video" = "image",
 ): boolean {
-  const expected = signLocalUpload(objectId, expEpochSec);
+  const expected = signLocalUpload(objectId, expEpochSec, kind);
   if (token.length !== expected.length) return false;
   try {
     return timingSafeEqual(Buffer.from(token, "hex"), Buffer.from(expected, "hex"));
@@ -377,6 +394,7 @@ export class ObjectStorageService {
   async downloadObject(
     obj: StorageObject,
     cacheTtlSec: number = 3600,
+    range?: { start: number; end: number },
   ): Promise<Response> {
     const acl = await obj.getAclPolicy();
     const isPublic = acl?.visibility === "public";
@@ -384,26 +402,32 @@ export class ObjectStorageService {
       (await obj.getContentType()) || "application/octet-stream";
     const size = await obj.getSize();
 
-    const nodeStream = obj.createReadStream();
+    const nodeStream = obj.createReadStream(range);
     const webStream = Readable.toWeb(nodeStream as Readable) as ReadableStream;
 
     const headers: Record<string, string> = {
       "Content-Type": contentType,
       "Cache-Control": `${isPublic ? "public" : "private"}, max-age=${cacheTtlSec}`,
+      "Accept-Ranges": "bytes",
     };
-    if (size != null) headers["Content-Length"] = String(size);
+    if (range && size != null) {
+      headers["Content-Length"] = String(range.end - range.start + 1);
+      headers["Content-Range"] = `bytes ${range.start}-${range.end}/${size}`;
+    } else if (size != null) {
+      headers["Content-Length"] = String(size);
+    }
 
-    return new Response(webStream, { headers });
+    return new Response(webStream, { status: range ? 206 : 200, headers });
   }
 
   // ── getObjectEntityUploadURL ────────────────────────────────────────────
-  async getObjectEntityUploadURL(): Promise<string> {
+  async getObjectEntityUploadURL(kind: "image" | "video" = "image"): Promise<string> {
     const objectId = randomUUID();
 
     if (this.driver === "local") {
       const ttlSec = 900;
       const exp = Math.floor(Date.now() / 1000) + ttlSec;
-      const token = signLocalUpload(objectId, exp);
+      const token = signLocalUpload(objectId, exp, kind);
       const base = (process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
       if (!base) {
         throw new Error(
@@ -411,7 +435,8 @@ export class ObjectStorageService {
             "(e.g. https://api.no-stress.net).",
         );
       }
-      return `${base}/api/storage/uploads/local/${objectId}?exp=${exp}&token=${token}`;
+      const route = kind === "video" ? "video-uploads" : "uploads";
+      return `${base}/api/storage/${route}/local/${objectId}?exp=${exp}&token=${token}`;
     }
 
     const privateDir = this.getPrivateObjectDir();
@@ -449,6 +474,16 @@ export class ObjectStorageService {
     return new GcsStorageObject(objectName, file);
   }
 
+  async deleteObjectEntityFile(objectPath: string): Promise<void> {
+    try {
+      const object = await this.getObjectEntityFile(objectPath);
+      await object.delete();
+    } catch (error) {
+      if (error instanceof ObjectNotFoundError) return;
+      throw error;
+    }
+  }
+
   // ── normalizeObjectEntityPath ───────────────────────────────────────────
   /** Convert an upload URL into the canonical `/objects/<id>` path stored in DB. */
   normalizeObjectEntityPath(rawPath: string): string {
@@ -459,7 +494,7 @@ export class ObjectStorageService {
       // L'ancien format sans /api est aussi accepté pour compat ascendante.)
       try {
         const u = new URL(rawPath);
-        const m = u.pathname.match(/^(?:\/api)?\/storage\/uploads\/local\/([A-Za-z0-9_-]+)/);
+        const m = u.pathname.match(/^(?:\/api)?\/storage\/(?:video-)?uploads\/local\/([A-Za-z0-9_-]+)/);
         if (m) return `/objects/uploads/${m[1]}`;
       } catch {
         /* not a URL */

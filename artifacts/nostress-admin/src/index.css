@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -80,9 +81,9 @@
   --input: 230 39% 22%;
   --ring: 248 67% 73%;
 
-  --app-font-sans: "Inter", sans-serif;
+  --app-font-sans: "Manrope", sans-serif;
   --app-font-serif: Georgia, serif;
-  --app-font-mono: Menlo, monospace;
+  --app-font-mono: "DM Mono", monospace;
   --radius: 0.5rem;
 
   --primary-border: hsl(var(--primary));
@@ -103,6 +104,30 @@
   --sidebar-accent-border: hsl(var(--sidebar-accent));
 }
 
+.dark {
+  --background: 230 39% 9%;
+  --foreground: 0 0% 98%;
+  --border: 230 39% 18%;
+  --card: 230 39% 12%;
+  --card-foreground: 0 0% 98%;
+  --card-border: 230 39% 18%;
+  --popover: 230 39% 12%;
+  --popover-foreground: 0 0% 98%;
+  --popover-border: 230 39% 18%;
+  --primary: 248 67% 73%;
+  --primary-foreground: 230 39% 9%;
+  --secondary: 46 65% 52%;
+  --secondary-foreground: 230 39% 9%;
+  --muted: 230 39% 18%;
+  --muted-foreground: 230 39% 65%;
+  --accent: 230 39% 18%;
+  --accent-foreground: 248 67% 73%;
+  --destructive: 349 86% 55%;
+  --destructive-foreground: 0 0% 98%;
+  --input: 230 39% 22%;
+  --ring: 248 67% 73%;
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -110,4 +135,13 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+}
+
+@keyframes entrance {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.page-enter {
+  animation: entrance 420ms cubic-bezier(.2,.8,.2,1) both;
 }

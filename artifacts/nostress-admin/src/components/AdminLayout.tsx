@@ -20,6 +20,7 @@ import {
   UserX,
   Star,
   Bell,
+  Clapperboard,
 } from "lucide-react";
 
 const superadminNavItems = [
@@ -27,6 +28,7 @@ const superadminNavItems = [
   { href: "/partenaires", label: "Partenaires", icon: Users },
   { href: "/lieux", label: "Lieux", icon: MapPin },
   { href: "/publications", label: "Publications", icon: FileText },
+  { href: "/publicites-lieux", label: "Publicités vidéo", icon: Clapperboard },
   { href: "/utilisateurs", label: "Utilisateurs", icon: UserX },
   { href: "/avis", label: "Avis & Notes", icon: Star },
   { href: "/notifications", label: "Notifications", icon: Bell },
@@ -42,6 +44,7 @@ const gestionnaireNavItems = [
   { href: "/partenaires", label: "Partenaires", icon: Users },
   { href: "/lieux", label: "Lieux", icon: MapPin },
   { href: "/publications", label: "Publications", icon: FileText },
+  { href: "/publicites-lieux", label: "Publicités vidéo", icon: Clapperboard },
   { href: "/utilisateurs", label: "Utilisateurs", icon: UserX },
   { href: "/avis", label: "Avis & Notes", icon: Star },
   { href: "/notifications", label: "Notifications", icon: Bell },

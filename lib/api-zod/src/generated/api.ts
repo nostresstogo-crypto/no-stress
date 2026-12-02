@@ -312,6 +312,24 @@ export const UpdateVenueResponse = zod.object({
 });
 
 /**
+ * @summary List active video advertisements for public venues
+ */
+export const GetVenueVideoAdsResponse = zod.object({
+  ads: zod.array(
+    zod.object({
+      id: zod.string(),
+      venueId: zod.string(),
+      venueName: zod.string(),
+      venueCity: zod.string(),
+      videoObjectPath: zod.string(),
+      isActive: zod.boolean(),
+      createdAt: zod.string(),
+      updatedAt: zod.string(),
+    }),
+  ),
+});
+
+/**
  * @summary List cities
  */
 export const GetCitiesResponse = zod.object({
@@ -443,6 +461,95 @@ export const ApproveEventResponse = zod.object({
   latitude: zod.number().optional(),
   longitude: zod.number().optional(),
   createdAt: zod.string().optional(),
+});
+
+/**
+ * @summary List venue video advertisements
+ */
+export const ListAdminVenueVideoAdsResponse = zod.object({
+  ads: zod.array(
+    zod.object({
+      id: zod.string(),
+      venueId: zod.string(),
+      venueName: zod.string(),
+      venueCity: zod.string(),
+      videoObjectPath: zod.string(),
+      isActive: zod.boolean(),
+      createdAt: zod.string(),
+      updatedAt: zod.string(),
+    }),
+  ),
+});
+
+/**
+ * @summary Create a venue video advertisement
+ */
+export const CreateAdminVenueVideoAdBody = zod.object({
+  venueId: zod.string(),
+  videoObjectPath: zod.string(),
+  isActive: zod.boolean().optional(),
+});
+
+/**
+ * @summary List venues for administrator selection
+ */
+export const GetAdminVenuesResponse = zod.object({
+  venues: zod.array(
+    zod.object({
+      id: zod.string(),
+      name: zod.string(),
+      city: zod.string().nullish(),
+      status: zod.string(),
+    }),
+  ),
+  total: zod.number(),
+});
+
+/**
+ * @summary Create a signed URL for a venue advertisement video
+ */
+export const requestAdminVenueVideoAdUploadBodySizeMax = 20971520;
+
+export const RequestAdminVenueVideoAdUploadBody = zod.object({
+  name: zod.string(),
+  size: zod.number().min(1).max(requestAdminVenueVideoAdUploadBodySizeMax),
+  contentType: zod.enum(["video/mp4"]),
+});
+
+export const RequestAdminVenueVideoAdUploadResponse = zod.object({
+  uploadURL: zod.string(),
+  objectPath: zod.string(),
+});
+
+/**
+ * @summary Update a venue video advertisement
+ */
+export const UpdateAdminVenueVideoAdParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const UpdateAdminVenueVideoAdBody = zod.object({
+  venueId: zod.string().optional(),
+  videoObjectPath: zod.string().optional(),
+  isActive: zod.boolean().optional(),
+});
+
+export const UpdateAdminVenueVideoAdResponse = zod.object({
+  id: zod.string(),
+  venueId: zod.string(),
+  venueName: zod.string(),
+  venueCity: zod.string(),
+  videoObjectPath: zod.string(),
+  isActive: zod.boolean(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+});
+
+/**
+ * @summary Delete a venue video advertisement and its video
+ */
+export const DeleteAdminVenueVideoAdParams = zod.object({
+  id: zod.coerce.string(),
 });
 
 /**

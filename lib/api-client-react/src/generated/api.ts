@@ -17,6 +17,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AdminVenuesListResponse,
   AuthResponse,
   CitiesListResponse,
   CreateEventRequest,
@@ -43,7 +44,13 @@ import type {
   UpdateEventRequest,
   UpdateVenueRequest,
   Venue,
+  VenueVideoAd,
+  VenueVideoAdInput,
+  VenueVideoAdUpdate,
+  VenueVideoAdsListResponse,
   VenuesListResponse,
+  VideoUploadInput,
+  VideoUploadResponse,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -835,6 +842,81 @@ export const useUpdateVenue = <
 };
 
 /**
+ * @summary List active video advertisements for public venues
+ */
+export const getGetVenueVideoAdsUrl = () => {
+  return `/api/venue-video-ads`;
+};
+
+export const getVenueVideoAds = async (
+  options?: RequestInit,
+): Promise<VenueVideoAdsListResponse> => {
+  return customFetch<VenueVideoAdsListResponse>(getGetVenueVideoAdsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetVenueVideoAdsQueryKey = () => {
+  return [`/api/venue-video-ads`] as const;
+};
+
+export const getGetVenueVideoAdsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getVenueVideoAds>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getVenueVideoAds>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetVenueVideoAdsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getVenueVideoAds>>
+  > = ({ signal }) => getVenueVideoAds({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getVenueVideoAds>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetVenueVideoAdsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getVenueVideoAds>>
+>;
+export type GetVenueVideoAdsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List active video advertisements for public venues
+ */
+
+export function useGetVenueVideoAds<
+  TData = Awaited<ReturnType<typeof getVenueVideoAds>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getVenueVideoAds>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetVenueVideoAdsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary List cities
  */
 export const getGetCitiesUrl = () => {
@@ -1391,6 +1473,507 @@ export const useApproveEvent = <
   TContext
 > => {
   return useMutation(getApproveEventMutationOptions(options));
+};
+
+/**
+ * @summary List venue video advertisements
+ */
+export const getListAdminVenueVideoAdsUrl = () => {
+  return `/api/admin/venue-video-ads`;
+};
+
+export const listAdminVenueVideoAds = async (
+  options?: RequestInit,
+): Promise<VenueVideoAdsListResponse> => {
+  return customFetch<VenueVideoAdsListResponse>(
+    getListAdminVenueVideoAdsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListAdminVenueVideoAdsQueryKey = () => {
+  return [`/api/admin/venue-video-ads`] as const;
+};
+
+export const getListAdminVenueVideoAdsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAdminVenueVideoAds>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminVenueVideoAds>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAdminVenueVideoAdsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAdminVenueVideoAds>>
+  > = ({ signal }) => listAdminVenueVideoAds({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminVenueVideoAds>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAdminVenueVideoAdsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAdminVenueVideoAds>>
+>;
+export type ListAdminVenueVideoAdsQueryError = ErrorType<void>;
+
+/**
+ * @summary List venue video advertisements
+ */
+
+export function useListAdminVenueVideoAds<
+  TData = Awaited<ReturnType<typeof listAdminVenueVideoAds>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listAdminVenueVideoAds>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAdminVenueVideoAdsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a venue video advertisement
+ */
+export const getCreateAdminVenueVideoAdUrl = () => {
+  return `/api/admin/venue-video-ads`;
+};
+
+export const createAdminVenueVideoAd = async (
+  venueVideoAdInput: VenueVideoAdInput,
+  options?: RequestInit,
+): Promise<VenueVideoAd> => {
+  return customFetch<VenueVideoAd>(getCreateAdminVenueVideoAdUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(venueVideoAdInput),
+  });
+};
+
+export const getCreateAdminVenueVideoAdMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAdminVenueVideoAd>>,
+    TError,
+    { data: BodyType<VenueVideoAdInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createAdminVenueVideoAd>>,
+  TError,
+  { data: BodyType<VenueVideoAdInput> },
+  TContext
+> => {
+  const mutationKey = ["createAdminVenueVideoAd"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createAdminVenueVideoAd>>,
+    { data: BodyType<VenueVideoAdInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createAdminVenueVideoAd(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateAdminVenueVideoAdMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createAdminVenueVideoAd>>
+>;
+export type CreateAdminVenueVideoAdMutationBody = BodyType<VenueVideoAdInput>;
+export type CreateAdminVenueVideoAdMutationError = ErrorType<void>;
+
+/**
+ * @summary Create a venue video advertisement
+ */
+export const useCreateAdminVenueVideoAd = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAdminVenueVideoAd>>,
+    TError,
+    { data: BodyType<VenueVideoAdInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createAdminVenueVideoAd>>,
+  TError,
+  { data: BodyType<VenueVideoAdInput> },
+  TContext
+> => {
+  return useMutation(getCreateAdminVenueVideoAdMutationOptions(options));
+};
+
+/**
+ * @summary List venues for administrator selection
+ */
+export const getGetAdminVenuesUrl = () => {
+  return `/api/admin/venues`;
+};
+
+export const getAdminVenues = async (
+  options?: RequestInit,
+): Promise<AdminVenuesListResponse> => {
+  return customFetch<AdminVenuesListResponse>(getGetAdminVenuesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAdminVenuesQueryKey = () => {
+  return [`/api/admin/venues`] as const;
+};
+
+export const getGetAdminVenuesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdminVenues>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminVenues>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAdminVenuesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminVenues>>> = ({
+    signal,
+  }) => getAdminVenues({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminVenues>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAdminVenuesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdminVenues>>
+>;
+export type GetAdminVenuesQueryError = ErrorType<void>;
+
+/**
+ * @summary List venues for administrator selection
+ */
+
+export function useGetAdminVenues<
+  TData = Awaited<ReturnType<typeof getAdminVenues>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getAdminVenues>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAdminVenuesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a signed URL for a venue advertisement video
+ */
+export const getRequestAdminVenueVideoAdUploadUrl = () => {
+  return `/api/admin/venue-video-ads/upload-url`;
+};
+
+export const requestAdminVenueVideoAdUpload = async (
+  videoUploadInput: VideoUploadInput,
+  options?: RequestInit,
+): Promise<VideoUploadResponse> => {
+  return customFetch<VideoUploadResponse>(
+    getRequestAdminVenueVideoAdUploadUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(videoUploadInput),
+    },
+  );
+};
+
+export const getRequestAdminVenueVideoAdUploadMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestAdminVenueVideoAdUpload>>,
+    TError,
+    { data: BodyType<VideoUploadInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestAdminVenueVideoAdUpload>>,
+  TError,
+  { data: BodyType<VideoUploadInput> },
+  TContext
+> => {
+  const mutationKey = ["requestAdminVenueVideoAdUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestAdminVenueVideoAdUpload>>,
+    { data: BodyType<VideoUploadInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return requestAdminVenueVideoAdUpload(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestAdminVenueVideoAdUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestAdminVenueVideoAdUpload>>
+>;
+export type RequestAdminVenueVideoAdUploadMutationBody =
+  BodyType<VideoUploadInput>;
+export type RequestAdminVenueVideoAdUploadMutationError = ErrorType<void>;
+
+/**
+ * @summary Create a signed URL for a venue advertisement video
+ */
+export const useRequestAdminVenueVideoAdUpload = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestAdminVenueVideoAdUpload>>,
+    TError,
+    { data: BodyType<VideoUploadInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestAdminVenueVideoAdUpload>>,
+  TError,
+  { data: BodyType<VideoUploadInput> },
+  TContext
+> => {
+  return useMutation(getRequestAdminVenueVideoAdUploadMutationOptions(options));
+};
+
+/**
+ * @summary Update a venue video advertisement
+ */
+export const getUpdateAdminVenueVideoAdUrl = (id: string) => {
+  return `/api/admin/venue-video-ads/${id}`;
+};
+
+export const updateAdminVenueVideoAd = async (
+  id: string,
+  venueVideoAdUpdate: VenueVideoAdUpdate,
+  options?: RequestInit,
+): Promise<VenueVideoAd> => {
+  return customFetch<VenueVideoAd>(getUpdateAdminVenueVideoAdUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(venueVideoAdUpdate),
+  });
+};
+
+export const getUpdateAdminVenueVideoAdMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAdminVenueVideoAd>>,
+    TError,
+    { id: string; data: BodyType<VenueVideoAdUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateAdminVenueVideoAd>>,
+  TError,
+  { id: string; data: BodyType<VenueVideoAdUpdate> },
+  TContext
+> => {
+  const mutationKey = ["updateAdminVenueVideoAd"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateAdminVenueVideoAd>>,
+    { id: string; data: BodyType<VenueVideoAdUpdate> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateAdminVenueVideoAd(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateAdminVenueVideoAdMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateAdminVenueVideoAd>>
+>;
+export type UpdateAdminVenueVideoAdMutationBody = BodyType<VenueVideoAdUpdate>;
+export type UpdateAdminVenueVideoAdMutationError = ErrorType<void>;
+
+/**
+ * @summary Update a venue video advertisement
+ */
+export const useUpdateAdminVenueVideoAd = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAdminVenueVideoAd>>,
+    TError,
+    { id: string; data: BodyType<VenueVideoAdUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateAdminVenueVideoAd>>,
+  TError,
+  { id: string; data: BodyType<VenueVideoAdUpdate> },
+  TContext
+> => {
+  return useMutation(getUpdateAdminVenueVideoAdMutationOptions(options));
+};
+
+/**
+ * @summary Delete a venue video advertisement and its video
+ */
+export const getDeleteAdminVenueVideoAdUrl = (id: string) => {
+  return `/api/admin/venue-video-ads/${id}`;
+};
+
+export const deleteAdminVenueVideoAd = async (
+  id: string,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteAdminVenueVideoAdUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteAdminVenueVideoAdMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAdminVenueVideoAd>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAdminVenueVideoAd>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["deleteAdminVenueVideoAd"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAdminVenueVideoAd>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteAdminVenueVideoAd(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAdminVenueVideoAdMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAdminVenueVideoAd>>
+>;
+
+export type DeleteAdminVenueVideoAdMutationError = ErrorType<void>;
+
+/**
+ * @summary Delete a venue video advertisement and its video
+ */
+export const useDeleteAdminVenueVideoAd = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAdminVenueVideoAd>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAdminVenueVideoAd>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getDeleteAdminVenueVideoAdMutationOptions(options));
 };
 
 /**

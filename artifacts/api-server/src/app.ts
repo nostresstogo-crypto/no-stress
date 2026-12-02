@@ -60,6 +60,11 @@ if (process.env.SENTRY_DSN_API) {
 // Captures the error to Sentry (if configured) and returns a clean JSON 500
 // without leaking stack traces in production.
 app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
+  const candidateStatus = Number((err as Error & { status?: number; statusCode?: number }).statusCode
+    ?? (err as Error & { status?: number }).status);
+  const status = Number.isInteger(candidateStatus) && candidateStatus >= 400 && candidateStatus < 500
+    ? candidateStatus
+    : 500;
   try {
     if (process.env.SENTRY_DSN_API) {
       Sentry.captureException(err);
@@ -73,9 +78,9 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
   );
   if (res.headersSent) return;
   const isProd = process.env.NODE_ENV === "production";
-  res.status(500).json({
-    error: "internal_server_error",
-    ...(isProd ? {} : { message: err.message }),
+  res.status(status).json({
+    error: status === 413 ? "payload_too_large" : status === 500 ? "internal_server_error" : "invalid_request",
+    ...(isProd && status === 500 ? {} : { message: status === 413 ? "Le fichier dépasse la taille maximale autorisée." : err.message }),
   });
 });
 

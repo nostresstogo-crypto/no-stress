@@ -26,15 +26,18 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import { setBaseUrl } from "@workspace/api-client-react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppProvider, useApp, useColors } from "@/context/AppContext";
+import { API_BASE } from "@/lib/apiBase";
 import { NetworkProvider } from "@/context/NetworkContext";
 import { initSentry, captureException } from "@/lib/sentry";
 import { setupNotificationResponseHandling } from "@/lib/pushNotifications";
 import AnimatedSplash from "@/components/AnimatedSplash";
 import { OfflineBanner } from "@/components/OfflineBanner";
 
+setBaseUrl(API_BASE.replace(/\/api\/?$/, ""));
 initSentry();
 SplashScreen.preventAutoHideAsync();
 

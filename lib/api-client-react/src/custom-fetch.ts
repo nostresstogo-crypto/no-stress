@@ -7,6 +7,7 @@ export type ErrorType<T = unknown> = ApiError<T>;
 export type BodyType<T> = T;
 
 export type AuthTokenGetter = () => Promise<string | null> | string | null;
+export type AuthRefreshHandler = () => Promise<string | null>;
 
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
@@ -17,6 +18,7 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
+let _authRefreshHandler: AuthRefreshHandler | null = null;
 let _onUnauthorized: (() => void) | null = null;
 
 /**
@@ -40,6 +42,14 @@ export function setBaseUrl(url: string | null): void {
  */
 export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
   _authTokenGetter = getter;
+}
+
+/**
+ * Register an optional handler to refresh an expired bearer token. When it
+ * returns a token, the failed request is retried once with that token.
+ */
+export function setAuthRefreshHandler(handler: AuthRefreshHandler | null): void {
+  _authRefreshHandler = handler;
 }
 
 /**
@@ -368,7 +378,23 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers });
+  let response = await fetch(input, { ...init, method, headers });
+
+  if (
+    response.status === 401 &&
+    _authRefreshHandler &&
+    (init.body == null || typeof init.body === "string")
+  ) {
+    try {
+      const refreshedToken = await _authRefreshHandler();
+      if (refreshedToken) {
+        headers.set("authorization", `Bearer ${refreshedToken}`);
+        response = await fetch(input, { ...init, method, headers });
+      }
+    } catch {
+      // The original 401 is handled below; refresh failures don't hide it.
+    }
+  }
 
   if (!response.ok) {
     if (response.status === 401) {

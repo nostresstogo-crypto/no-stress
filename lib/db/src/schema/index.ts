@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, doublePrecision, jsonb, uniqueIndex, smallint } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, doublePrecision, jsonb, uniqueIndex, smallint, boolean, index } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -187,6 +187,22 @@ export const venuesTable = pgTable("venues", {
 
 export type Venue = typeof venuesTable.$inferSelect;
 export type InsertVenue = typeof venuesTable.$inferInsert;
+
+export const venueVideoAdsTable = pgTable("venue_video_ads", {
+  id: serial("id").primaryKey(),
+  venueId: integer("venue_id").notNull().references(() => venuesTable.id, { onDelete: "cascade" }),
+  videoObjectPath: text("video_object_path").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => ({
+  activeCreatedIdx: index("venue_video_ads_active_created_idx").on(t.isActive, t.createdAt),
+  venueIdx: index("venue_video_ads_venue_idx").on(t.venueId),
+  videoPathUniqueIdx: uniqueIndex("venue_video_ads_video_path_unique_idx").on(t.videoObjectPath),
+}));
+
+export type VenueVideoAd = typeof venueVideoAdsTable.$inferSelect;
+export type InsertVenueVideoAd = typeof venueVideoAdsTable.$inferInsert;
 
 export const venueSpecialtiesTable = pgTable("venue_specialties", {
   id: serial("id").primaryKey(),

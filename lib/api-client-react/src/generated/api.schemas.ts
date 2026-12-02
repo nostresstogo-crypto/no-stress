@@ -122,6 +122,72 @@ export interface VenuesListResponse {
   total: number;
 }
 
+export interface VenueVideoAd {
+  id: string;
+  venueId: string;
+  venueName: string;
+  venueCity: string;
+  videoObjectPath: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VenueVideoAdsListResponse {
+  ads: VenueVideoAd[];
+}
+
+export interface AdminVenueOption {
+  id: string;
+  name: string;
+  /** @nullable */
+  city?: string | null;
+  status: string;
+}
+
+export interface AdminVenuesListResponse {
+  venues: AdminVenueOption[];
+  total: number;
+}
+
+export interface VenueVideoAdInput {
+  venueId: string;
+  videoObjectPath: string;
+  isActive?: boolean;
+}
+
+export interface VenueVideoAdUpdate {
+  venueId?: string;
+  videoObjectPath?: string;
+  isActive?: boolean;
+}
+
+export type VideoUploadInputContentType =
+  (typeof VideoUploadInputContentType)[keyof typeof VideoUploadInputContentType];
+
+export const VideoUploadInputContentType = {
+  "video/mp4": "video/mp4",
+} as const;
+
+export interface VideoUploadInput {
+  name: string;
+  /**
+   * @minimum 1
+   * @maximum 20971520
+   */
+  size: number;
+  contentType: VideoUploadInputContentType;
+}
+
+export interface VideoUploadResponse {
+  uploadURL: string;
+  objectPath: string;
+}
+
+export interface ErrorResponse {
+  error: string;
+}
+
 export interface CreateVenueRequest {
   name: string;
   type: string;

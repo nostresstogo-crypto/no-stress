@@ -18,12 +18,14 @@ import configRouter from "./config.js";
 import openaiRouter from "./openai.js";
 import reviewsRouter from "./reviews.js";
 import feedbackRouter from "./feedback.js";
+import venueVideoAdsRouter from "./venueVideoAds.js";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(eventsRouter);
 router.use(venuesRouter);
+router.use(venueVideoAdsRouter);
 router.use(citiesRouter);
 router.use(configRouter);
 router.use(authRouter);
