@@ -242,6 +242,7 @@ function ActiveVenueAdSlide({
   const player = useVideoPlayer(item.videoUrl, (videoPlayer) => {
     videoPlayer.loop = false;
     videoPlayer.muted = false;
+    videoPlayer.volume = 1;
   });
   const videoViewRef = useRef<VideoView>(null);
   const fullscreenRef = useRef(false);

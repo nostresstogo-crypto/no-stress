@@ -37,6 +37,7 @@ import { AIAssistantLogo } from "@/components/AIAssistantLogo";
 import { API_BASE } from "@/lib/apiBase";
 import { useGetVenueVideoAds } from "@workspace/api-client-react";
 import { NearbyEvents } from "@/components/home/NearbyEvents";
+import { buildHomeCarousel } from "@/lib/homeCarousel";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type ApiEvent = {
@@ -328,22 +329,7 @@ export default function HomeScreen() {
 
   const carouselEvents = useMemo<CarouselItem[]>(() => {
     const base = popularEvents.length > 0 ? popularEvents : allEvents.slice(0, 6);
-    const eventSlides = base.slice(0, 6) as CarouselEvent[];
-    const adSlides = (venueVideoAdsQuery.data?.ads ?? []).map((ad) => ({
-      id: `venue-ad-${ad.id}`,
-      type: "venue-ad" as const,
-      venueId: ad.venueId,
-      venueName: ad.venueName,
-      venueCity: ad.venueCity,
-      videoUrl: `${API_BASE}/storage${ad.videoObjectPath}`,
-    }));
-    const mixed: CarouselItem[] = [];
-    for (let i = 0; i < Math.max(eventSlides.length, adSlides.length); i += 1) {
-      if (i === 0 && adSlides[i]) mixed.push(adSlides[i]);
-      if (eventSlides[i]) mixed.push(eventSlides[i]);
-      if (i > 0 && adSlides[i]) mixed.push(adSlides[i]);
-    }
-    return mixed;
+    return buildHomeCarousel(base as CarouselEvent[], venueVideoAdsQuery.data?.ads ?? [], API_BASE);
   }, [popularEvents, allEvents, venueVideoAdsQuery.data]);
 
   const upcomingEvents = useMemo(() =>
@@ -507,7 +493,11 @@ export default function HomeScreen() {
           {heroLoading || venueVideoAdsQuery.isLoading ? (
             <SkeletonCard C={C} width={SCREEN_W - 32} height={290} />
           ) : (
-            <PremiumHeroCarousel events={carouselEvents} lang={lang} isVisible={heroVisible} />
+            <PremiumHeroCarousel
+              events={carouselEvents}
+              lang={lang}
+              isVisible={heroVisible}
+            />
           )}
         </View>
 
