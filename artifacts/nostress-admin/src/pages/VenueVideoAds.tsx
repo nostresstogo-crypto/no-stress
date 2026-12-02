@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -12,6 +12,9 @@ import {
   useUpdateAdminVenueVideoAd,
   getGetAdminVenuesQueryKey,
   getListAdminVenueVideoAdsQueryKey,
+  createAdminVenueVideoAd,
+  updateAdminVenueVideoAd,
+  requestAdminVenueVideoAdUpload,
   type VenueVideoAd,
 } from "@workspace/api-client-react";
 import {
@@ -53,6 +56,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { getAdminAssetUrl } from "@/lib/api";
+import { uploadAdVideo, withVideoAdTimeout } from "@/lib/videoAdUpload";
 
 const formSchema = z.object({
   venueId: z.string().min(1, "Sélectionnez un lieu existant."),
@@ -82,10 +86,34 @@ export default function VenueVideoAds() {
   const queryClient = useQueryClient();
   const adsQuery = useListAdminVenueVideoAds();
   const venuesQuery = useGetAdminVenues();
-  const createAd = useCreateAdminVenueVideoAd();
-  const updateAd = useUpdateAdminVenueVideoAd();
+  const createAd = useCreateAdminVenueVideoAd({
+    mutation: {
+      retry: false,
+      mutationFn: ({ data }) => withVideoAdTimeout(
+        (signal) => createAdminVenueVideoAd(data, { signal }),
+        "Le serveur ne confirme pas l’enregistrement. Actualisez la liste avant de réessayer pour éviter un doublon.",
+      ),
+    },
+  });
+  const updateAd = useUpdateAdminVenueVideoAd({
+    mutation: {
+      retry: false,
+      mutationFn: ({ id, data }) => withVideoAdTimeout(
+        (signal) => updateAdminVenueVideoAd(id, data, { signal }),
+        "Le serveur ne confirme pas la modification. Actualisez la liste pour vérifier son résultat.",
+      ),
+    },
+  });
   const deleteAd = useDeleteAdminVenueVideoAd();
-  const requestUpload = useRequestAdminVenueVideoAdUpload();
+  const requestUpload = useRequestAdminVenueVideoAdUpload({
+    mutation: {
+      retry: false,
+      mutationFn: ({ data }) => withVideoAdTimeout(
+        (signal) => requestAdminVenueVideoAdUpload(data, { signal }),
+        "La préparation du transfert a dépassé 30 secondes. Vérifiez votre connexion puis réessayez.",
+      ),
+    },
+  });
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: { venueId: "", isActive: true },
@@ -101,6 +129,9 @@ export default function VenueVideoAds() {
   const [deleteTarget, setDeleteTarget] = useState<VenueVideoAd | null>(null);
   const [notice, setNotice] = useState<{ text: string; kind: "success" | "error" } | null>(null);
   const [submitError, setSubmitError] = useState("");
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const uploadController = useRef<AbortController | null>(null);
+  useEffect(() => () => uploadController.current?.abort(), []);
 
   const ads = adsQuery.data?.ads ?? [];
   const venues = venuesQuery.data?.venues ?? [];
@@ -130,6 +161,7 @@ export default function VenueVideoAds() {
     setSelectedFile(null);
     setFileError("");
     setSubmitError("");
+    setUploadProgress(null);
     form.reset({ venueId: "", isActive: true });
     setEditorOpen(true);
   };
@@ -139,6 +171,7 @@ export default function VenueVideoAds() {
     setSelectedFile(null);
     setFileError("");
     setSubmitError("");
+    setUploadProgress(null);
     form.reset({ venueId: ad.venueId, isActive: ad.isActive });
     setEditorOpen(true);
   };
@@ -159,6 +192,11 @@ export default function VenueVideoAds() {
       setFileError("La vidéo dépasse la limite de 20 Mo.");
       return;
     }
+    if (file.size === 0) {
+      setSelectedFile(null);
+      setFileError("La vidéo est vide. Choisissez un autre fichier.");
+      return;
+    }
     setSelectedFile(file);
   };
 
@@ -166,12 +204,18 @@ export default function VenueVideoAds() {
     const upload = await requestUpload.mutateAsync({
       data: { name: file.name, size: file.size, contentType: "video/mp4" },
     });
-    const response = await fetch(upload.uploadURL, {
-      method: "PUT",
-      headers: { "Content-Type": "video/mp4" },
-      body: file,
-    });
-    if (!response.ok) throw new Error("Le transfert de la vidéo a échoué. Réessayez.");
+    const controller = new AbortController();
+    uploadController.current = controller;
+    setUploadProgress(0);
+    try {
+      await uploadAdVideo(upload.uploadURL, file, {
+        signal: controller.signal,
+        onProgress: setUploadProgress,
+      });
+    } finally {
+      uploadController.current = null;
+      setUploadProgress(null);
+    }
     return upload.objectPath;
   };
 
@@ -192,12 +236,13 @@ export default function VenueVideoAds() {
       } else {
         await createAd.mutateAsync({ data });
       }
-      await Promise.all([
+      setEditorOpen(false);
+      showNotice(editingAd ? "Publicité mise à jour." : "Publicité créée.");
+      // Saving succeeded: a slow list refresh must not keep the editor blocked.
+      void Promise.allSettled([
         queryClient.invalidateQueries({ queryKey: getListAdminVenueVideoAdsQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetAdminVenuesQueryKey() }),
       ]);
-      setEditorOpen(false);
-      showNotice(editingAd ? "Publicité mise à jour." : "Publicité créée.");
     } catch (error) {
       setSubmitError(errorMessage(error));
     }
@@ -465,7 +510,7 @@ export default function VenueVideoAds() {
                       <select
                         {...field}
                         data-testid="select-ad-venue"
-                        disabled={venuesQuery.isLoading || venues.length === 0}
+                        disabled={busy || venuesQuery.isLoading || venues.length === 0}
                         className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
                       >
                         <option value="">Choisir un lieu existant…</option>
@@ -491,12 +536,14 @@ export default function VenueVideoAds() {
                   ref={fileInput}
                   data-testid="input-ad-video"
                   type="file"
+                  disabled={busy}
                   accept="video/mp4,.mp4"
                   className="sr-only"
                   onChange={(event) => pickFile(event.currentTarget.files?.[0])}
                 />
                 <button
                   type="button"
+                  disabled={busy}
                   data-testid="button-choose-video"
                   onClick={() => fileInput.current?.click()}
                   className={`flex w-full items-center gap-4 rounded-lg border border-dashed px-4 py-4 text-left transition-colors ${
@@ -523,17 +570,23 @@ export default function VenueVideoAds() {
                       <FormLabel className="cursor-pointer">Activer à l’enregistrement</FormLabel>
                       <p className="mt-1 text-xs text-muted-foreground">La vidéo sera prête à apparaître sur la fiche du lieu.</p>
                     </div>
-                    <FormControl><Switch data-testid="switch-editor-active" checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+                    <FormControl><Switch data-testid="switch-editor-active" disabled={busy} checked={field.value} onCheckedChange={field.onChange} /></FormControl>
                   </FormItem>
                 )}
               />
 
+              {uploadProgress !== null && (
+                <div data-testid="status-video-upload" role="status" aria-live="polite" className="space-y-2 text-sm text-muted-foreground">
+                  <p>{uploadProgress === 100 ? "Vidéo envoyée, attente de confirmation du serveur…" : `Transfert de la vidéo : ${uploadProgress} %`}</p>
+                  <progress aria-label="Transfert de la vidéo" value={uploadProgress} max={100} className="h-2 w-full" />
+                </div>
+              )}
               {submitError && <div data-testid="error-submit-ad" role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/[0.08] px-3 py-2.5 text-sm text-red-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{submitError}</div>}
 
               <DialogFooter className="gap-2 border-t border-border/70 pt-4 sm:justify-between">
-                <Button data-testid="button-cancel-ad" type="button" variant="ghost" onClick={() => setEditorOpen(false)} disabled={busy}>Annuler</Button>
+                <Button data-testid="button-cancel-ad" type="button" variant="ghost" onClick={() => uploadController.current ? uploadController.current.abort() : setEditorOpen(false)} disabled={busy && uploadProgress === null}>{uploadProgress !== null ? "Annuler le transfert" : "Annuler"}</Button>
                 <Button data-testid="button-save-ad" type="submit" disabled={busy || venues.length === 0} className="min-w-40 gap-2">
-                  {busy ? <><RefreshCw className="h-4 w-4 animate-spin" />{requestUpload.isPending ? "Transfert en cours…" : "Enregistrement…"}</> : <><Check className="h-4 w-4" />{editingAd ? "Enregistrer les changements" : "Créer la publicité"}</>}
+                  {busy ? <><RefreshCw className="h-4 w-4 animate-spin" />{requestUpload.isPending ? "Préparation…" : uploadProgress !== null ? `Transfert ${uploadProgress} %` : "Enregistrement…"}</> : <><Check className="h-4 w-4" />{editingAd ? "Enregistrer les changements" : "Créer la publicité"}</>}
                 </Button>
               </DialogFooter>
             </form>
