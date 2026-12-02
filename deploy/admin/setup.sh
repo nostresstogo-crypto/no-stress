@@ -83,6 +83,26 @@ server {
         try_files \$uri =404;
     }
 
+    # Stream local video uploads to the API without nginx request buffering.
+    # Keep this specific route separate from the general API proxy.
+    location ^~ /api/storage/video-uploads/local/ {
+        proxy_pass ${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host              \$host;
+        proxy_set_header X-Real-IP         \$remote_addr;
+        proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header Connection "";
+
+        proxy_request_buffering off;
+        client_max_body_size 25m;
+        client_body_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+
+        error_log /var/log/nginx/error.log info;
+    }
+
     # Proxy API calls to the local nostress-api service (no CORS needed).
     location /api/ {
         proxy_pass ${API_UPSTREAM};
