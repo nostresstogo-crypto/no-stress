@@ -254,8 +254,8 @@ export default function HomeScreen() {
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     setVisibleCount(PAGE_SIZE);
-    loadEvents().finally(() => setRefreshing(false));
-  }, [loadEvents]);
+    Promise.allSettled([loadEvents(), venueVideoAdsQuery.refetch()]).finally(() => setRefreshing(false));
+  }, [loadEvents, venueVideoAdsQuery.refetch]);
 
   // Derived data
   const allEvents = useMemo(() => apiEvents.map((e) => ({
@@ -317,8 +317,8 @@ export default function HomeScreen() {
 
   const carouselEvents = useMemo<CarouselItem[]>(() => {
     const base = popularEvents.length > 0 ? popularEvents : allEvents.slice(0, 6);
-    const eventSlides = base.slice(0, 4) as CarouselEvent[];
-    const adSlides = (venueVideoAdsQuery.data?.ads ?? []).slice(0, 2).map((ad) => ({
+    const eventSlides = base.slice(0, 6) as CarouselEvent[];
+    const adSlides = (venueVideoAdsQuery.data?.ads ?? []).map((ad) => ({
       id: `venue-ad-${ad.id}`,
       type: "venue-ad" as const,
       venueId: ad.venueId,
@@ -332,7 +332,7 @@ export default function HomeScreen() {
       if (eventSlides[i]) mixed.push(eventSlides[i]);
       if (i > 0 && adSlides[i]) mixed.push(adSlides[i]);
     }
-    return mixed.slice(0, 6);
+    return mixed;
   }, [popularEvents, allEvents, venueVideoAdsQuery.data]);
 
   const upcomingEvents = useMemo(() =>

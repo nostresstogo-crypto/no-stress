@@ -179,7 +179,8 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
                 item={item}
                 lang={lang}
                 C={C}
-                isActive={index === activeIdx && canPlay}
+                isSelected={index === activeIdx}
+                shouldPlay={canPlay}
                 onAdEnd={events.length > 1 ? advanceAfterAd : undefined}
               />
             : <HeroSlide item={item} lang={lang} C={C} />
@@ -202,16 +203,18 @@ function VenueAdSlide({
   item,
   lang,
   C,
-  isActive,
+  isSelected,
+  shouldPlay,
   onAdEnd,
 }: {
   item: CarouselVenueAd;
   lang: string;
   C: ColorPalette;
-  isActive: boolean;
+  isSelected: boolean;
+  shouldPlay: boolean;
   onAdEnd?: () => void;
 }) {
-  if (!isActive) {
+  if (!isSelected) {
     return (
       <View style={styles.slideOuter}>
         <View style={[styles.card, { backgroundColor: C.card2, justifyContent: "center", alignItems: "center" }]}>
@@ -222,34 +225,49 @@ function VenueAdSlide({
     );
   }
 
-  return <ActiveVenueAdSlide item={item} lang={lang} C={C} onAdEnd={onAdEnd} />;
+  return <ActiveVenueAdSlide item={item} lang={lang} shouldPlay={shouldPlay} onAdEnd={onAdEnd} />;
 }
 
 function ActiveVenueAdSlide({
   item,
   lang,
-  C,
+  shouldPlay,
   onAdEnd,
 }: {
   item: CarouselVenueAd;
   lang: string;
-  C: ColorPalette;
+  shouldPlay: boolean;
   onAdEnd?: () => void;
 }) {
   const player = useVideoPlayer(item.videoUrl, (videoPlayer) => {
     videoPlayer.loop = false;
     videoPlayer.muted = false;
-    videoPlayer.play();
   });
   const videoViewRef = useRef<VideoView>(null);
+  const fullscreenRef = useRef(false);
+  const endedInFullscreenRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(player.playing);
   const [isMuted, setIsMuted] = useState(player.muted);
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    if (shouldPlay) player.play();
+    else player.pause();
+    return () => {
+      // Retain the native view when merely backgrounded; tearing down an iOS
+      // fullscreen controller during an AppState transition is unsafe.
+      try { player.pause(); } catch { /* the hook may already have released it */ }
+    };
+  }, [player, shouldPlay]);
 
   useEventListener(player, "playingChange", ({ isPlaying: playing }) => setIsPlaying(playing));
   useEventListener(player, "mutedChange", ({ muted }) => setIsMuted(muted));
   useEventListener(player, "statusChange", ({ status }) => setHasError(status === "error"));
   useEventListener(player, "playToEnd", () => {
+    if (fullscreenRef.current) {
+      endedInFullscreenRef.current = true;
+      return;
+    }
     if (onAdEnd) onAdEnd();
     else player.replay();
   });
@@ -272,7 +290,18 @@ function ActiveVenueAdSlide({
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           nativeControls={false}
+          playsInline
           fullscreenOptions={{ enable: true, orientation: "landscape" }}
+          onFullscreenEnter={() => { fullscreenRef.current = true; }}
+          onFullscreenExit={() => {
+            fullscreenRef.current = false;
+            if (endedInFullscreenRef.current) {
+              endedInFullscreenRef.current = false;
+              // Give the native fullscreen dismissal its own render cycle.
+              // Leave advancement to the next playback end, not its teardown.
+              if (shouldPlay) player.replay();
+            }
+          }}
         />
         <LinearGradient
           colors={["rgba(8,6,22,0.3)", "transparent", "rgba(8,6,22,0.78)"]}

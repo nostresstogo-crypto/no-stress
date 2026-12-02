@@ -204,6 +204,13 @@ export const venueVideoAdsTable = pgTable("venue_video_ads", {
 export type VenueVideoAd = typeof venueVideoAdsTable.$inferSelect;
 export type InsertVenueVideoAd = typeof venueVideoAdsTable.$inferInsert;
 
+// Durable outbox: a storage outage after replacing an ad must not lose the
+// reference to its old file. These rows survive ad/venue deletion and restarts.
+export const venueVideoFileCleanupTable = pgTable("venue_video_file_cleanup", {
+  objectPath: text("object_path").primaryKey(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const venueSpecialtiesTable = pgTable("venue_specialties", {
   id: serial("id").primaryKey(),
   venueId: integer("venue_id").notNull().references(() => venuesTable.id, { onDelete: "cascade" }),

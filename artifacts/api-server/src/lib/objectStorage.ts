@@ -307,7 +307,9 @@ function signLocalUpload(
   kind: "image" | "video",
 ): string {
   return createHmac("sha256", localStorageSecret())
-    .update(`${objectId}.${expEpochSec}.${kind}`)
+    // Preserve already-issued image upload links; bind the new video links
+    // to their own purpose so they can never authorize the image endpoint.
+    .update(kind === "video" ? `${objectId}.${expEpochSec}.video` : `${objectId}.${expEpochSec}`)
     .digest("hex");
 }
 export function verifyLocalUploadToken(

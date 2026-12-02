@@ -1,7 +1,8 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   db,
+  venueVideoFileCleanupTable,
   venueVideoAdsTable,
   venuesTable,
 } from "@workspace/db";
@@ -16,6 +17,8 @@ import {
   UpdateAdminVenueVideoAdResponse,
 } from "@workspace/api-zod";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage.js";
+import { getActivePartnerIds } from "../lib/subscriptions.js";
+import { removeRetiredVenueVideo } from "../lib/venueVideoCleanup.js";
 import { requireAdmin } from "./admin.js";
 
 const router: IRouter = Router();
@@ -71,6 +74,12 @@ async function venueExists(venueId: number): Promise<boolean> {
 }
 
 router.get("/venue-video-ads", async (_req: Request, res: Response): Promise<void> => {
+  // Apply the same visibility rules as the public venue list/detail endpoint.
+  const activePartnerIds = await getActivePartnerIds();
+  if (!activePartnerIds.length) {
+    res.json(GetVenueVideoAdsResponse.parse({ ads: [] }));
+    return;
+  }
   const rows = await db
     .select({
       ad: venueVideoAdsTable,
@@ -82,6 +91,7 @@ router.get("/venue-video-ads", async (_req: Request, res: Response): Promise<voi
     .where(and(
       eq(venueVideoAdsTable.isActive, true),
       eq(venuesTable.status, "approved"),
+      inArray(venuesTable.partnerId, activePartnerIds),
     ))
     .orderBy(desc(venueVideoAdsTable.createdAt));
 
@@ -267,24 +277,31 @@ router.patch(
       }
     }
 
-    const [updated] = await db
-      .update(venueVideoAdsTable)
-      .set({
-        venueId,
-        videoObjectPath: nextPath,
-        ...(parsed.data.isActive === undefined ? {} : { isActive: parsed.data.isActive }),
-        updatedAt: new Date(),
-      })
-      .where(eq(venueVideoAdsTable.id, id))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const [saved] = await tx.update(venueVideoAdsTable)
+        .set({
+          venueId,
+          videoObjectPath: nextPath,
+          ...(parsed.data.isActive === undefined ? {} : { isActive: parsed.data.isActive }),
+          updatedAt: new Date(),
+        })
+        .where(eq(venueVideoAdsTable.id, id))
+        .returning();
+      if (nextPath !== existing.videoObjectPath) {
+        await tx.insert(venueVideoFileCleanupTable)
+          .values({ objectPath: existing.videoObjectPath })
+          .onConflictDoNothing();
+      }
+      return saved;
+    });
 
     if (nextPath !== existing.videoObjectPath) {
       try {
-        await objectStorage.deleteObjectEntityFile(existing.videoObjectPath);
+        await removeRetiredVenueVideo(existing.videoObjectPath);
       } catch (error) {
         (req as any).log?.error(
           { err: error, adId: id },
-          "Old venue ad video could not be removed after replacement",
+          "Old venue ad video cleanup queued for retry",
         );
       }
     }

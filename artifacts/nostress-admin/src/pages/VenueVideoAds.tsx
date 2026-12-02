@@ -115,7 +115,7 @@ export default function VenueVideoAds() {
 
   const activeCount = ads.filter((ad) => ad.isActive).length;
   const inactiveCount = ads.length - activeCount;
-  const busy = createAd.isPending || updateAd.isPending || requestUpload.isPending;
+  const busy = form.formState.isSubmitting || createAd.isPending || updateAd.isPending || requestUpload.isPending;
   const showNotice = (text: string, kind: "success" | "error" = "success") => {
     setNotice({ text, kind });
     window.setTimeout(() => setNotice(null), 4200);
@@ -266,7 +266,7 @@ export default function VenueVideoAds() {
                 Publicités vidéo
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground md:text-base">
-                Chaque vidéo reste rattachée à son lieu. Gérez ici les créations diffusées sur la fiche des établissements.
+                Chaque vidéo reste rattachée à son lieu. Gérez ici les publicités diffusées dans le carrousel d’accueil de l’application.
               </p>
             </div>
             <Button data-testid="button-create-ad" onClick={openCreate} className="h-11 gap-2 self-start bg-primary px-5 font-semibold text-primary-foreground hover:bg-primary/90 md:self-auto">

@@ -5,6 +5,7 @@ import { startEventCleanupScheduler } from "./lib/eventCleanup";
 import { startSubscriptionExpiryScheduler } from "./lib/subscriptions";
 import { startEventRemindersScheduler } from "./lib/eventReminders";
 import { runMigrations } from "./lib/migrations.js";
+import { startVenueVideoCleanupScheduler } from "./lib/venueVideoCleanup.js";
 
 const rawPort = process.env["PORT"];
 
@@ -52,6 +53,7 @@ runMigrations()
       startEventCleanupScheduler();
       startSubscriptionExpiryScheduler();
       startEventRemindersScheduler();
+      startVenueVideoCleanupScheduler();
       startKeepalive(port);
     });
   })
