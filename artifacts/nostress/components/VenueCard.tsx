@@ -70,24 +70,24 @@ function makeStyles(C: ColorPalette) {
 
     // ── homePremium (horizontal scroll card) ─────────────────────────────
     premiumCard: {
-      width: 190, height: 200, borderRadius: 18,
+      width: 238, height: 238, borderRadius: 20,
       overflow: "hidden", backgroundColor: C.card2,
       borderWidth: 1, borderColor: C.border,
     },
     premiumImage: { ...StyleSheet.absoluteFillObject },
     premiumTypeBadge: {
-      position: "absolute", top: 10, left: 10,
-      borderRadius: 20, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3,
+      position: "absolute", top: 12, left: 12,
+      borderRadius: 20, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5,
     },
     premiumTypeBadgeText: {
       fontFamily: Fonts.semiBold, fontSize: FontSize.xs, letterSpacing: LetterSpacing.widest,
     },
     premiumContent: {
-      position: "absolute", bottom: 0, left: 0, right: 0, padding: 12, gap: 3,
+      position: "absolute", bottom: 0, left: 0, right: 0, padding: 15, gap: 5,
     },
-    premiumName: { fontFamily: Fonts.bold, fontSize: FontSize.base, color: "#fff", letterSpacing: LetterSpacing.tight },
-    premiumMetaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-    premiumMeta: { fontFamily: Fonts.regular, fontSize: FontSize.xs, color: "rgba(255,255,255,0.75)" },
+    premiumName: { fontFamily: Fonts.bold, fontSize: FontSize.md, color: "#fff", letterSpacing: LetterSpacing.tight },
+    premiumMetaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+    premiumMeta: { fontFamily: Fonts.regular, fontSize: FontSize.sm, color: "rgba(255,255,255,0.82)" },
     premiumVerified: {
       position: "absolute", top: 10, right: 10,
       padding: 4, alignItems: "center", justifyContent: "center",
@@ -233,10 +233,10 @@ export function VenueCard({ venue, onPress, compact = false, variant, isFavorite
           style={styles.premiumImage}
           contentFit="cover"
           placeholderKind="venue"
-          fallbackIconSize={36}
+          fallbackIconSize={42}
           noSkeleton
-          thumbWidth={200}
-          thumbHeight={200}
+          thumbWidth={280}
+          thumbHeight={280}
           debugContext="VenueCard.homePremium"
         />
         <LinearGradient

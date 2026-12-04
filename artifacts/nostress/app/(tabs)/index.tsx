@@ -600,7 +600,7 @@ export default function HomeScreen() {
               />
               {venueLoading ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.hList}>
-                  {[0, 1, 2].map((i) => <SkeletonCard key={i} C={C} width={190} height={175} />)}
+                  {[0, 1, 2].map((i) => <SkeletonCard key={i} C={C} width={238} height={238} />)}
                 </ScrollView>
               ) : (
                 <FlatList

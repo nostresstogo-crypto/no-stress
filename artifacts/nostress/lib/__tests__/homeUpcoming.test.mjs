@@ -41,9 +41,18 @@ test("upcoming cards are not re-truncated in low-data mode and follow trending v
   assert.match(home, /variant="homeUpcoming"/);
 });
 
-test("the original full-bleed ad card is restored and fullscreen keeps native exit controls", () => {
+test("the video carousel shows neighboring card edges without a numbered control", () => {
   const carousel = readFileSync(new URL("../../components/home/PremiumHeroCarousel.tsx", import.meta.url), "utf8");
   assert.match(carousel, /contentFit="cover"/);
+  assert.match(carousel, /width \* 0\.82/);
+  assert.match(carousel, /opacity: scrollX\.interpolate/);
+  assert.match(carousel, /previewVenueName/);
+  assert.doesNotMatch(carousel, /selectedIndex \+ 1\} \/ \{events\.length/);
+  assert.doesNotMatch(carousel, /styles\.pagination/);
+});
+
+test("fullscreen keeps native exit controls and trending venue cards are larger", () => {
+  const carousel = readFileSync(new URL("../../components/home/PremiumHeroCarousel.tsx", import.meta.url), "utf8");
   assert.match(carousel, /nativeControls=\{isFullscreen\}/);
   assert.match(carousel, /setIsFullscreen\(true\)/);
   assert.match(carousel, /setIsFullscreen\(false\)/);
@@ -52,8 +61,11 @@ test("the original full-bleed ad card is restored and fullscreen keeps native ex
   assert.match(carousel, /showsTimecodes/);
   assert.match(carousel, /requiresLinearPlayback=\{false\}/);
   assert.match(carousel, /fullscreenOptions=\{\{ enable: true/);
-  for (const id of ["venue-ad-play-control", "venue-ad-audio-control", "venue-ad-fullscreen-control", "venue-ad-previous", "venue-ad-next"]) {
+  for (const id of ["venue-ad-play-control", "venue-ad-audio-control", "venue-ad-fullscreen-control"]) {
     assert.ok(carousel.includes(`testID="${id}"`));
   }
   assert.match(carousel, /scrollEnabled=\{!fullscreen/);
+  const venueCard = readFileSync(new URL("../../components/VenueCard.tsx", import.meta.url), "utf8");
+  assert.match(venueCard, /width: 238, height: 238/);
+  assert.match(venueCard, /fontSize: FontSize\.md, color: "#fff"/);
 });

@@ -17,7 +17,6 @@ import { Fonts } from "@/constants/typography";
 import { safePush } from "@/lib/navigation";
 
 const GAP = 12;
-const CARD_MARGIN = 16;
 const CARD_HEIGHT = 290;
 
 export interface CarouselVenueAd {
@@ -40,9 +39,8 @@ interface Props {
 export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
   const C = useColors();
   const { width } = useWindowDimensions();
-  // Keep a clear glimpse of the neighboring slide without shrinking the video
-  // enough to lose the original, edge-to-edge card presentation.
-  const cardWidth = Math.min(width - CARD_MARGIN * 2 - 16, 620);
+  // Narrow the centered card enough to reveal the previous and next ad cards.
+  const cardWidth = Math.min(width * 0.82, 620);
   const stride = cardWidth + GAP;
   const gutter = (width - cardWidth) / 2;
   const [activeIdx, setActiveIdx] = useState(0);
@@ -126,6 +124,10 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
           <Animated.View style={{
             width: cardWidth,
             paddingVertical: 10,
+            opacity: scrollX.interpolate({
+              inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
+              outputRange: [0.72, 1, 0.72], extrapolate: "clamp",
+            }),
             transform: [
               { scale: scrollX.interpolate({
                 inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
@@ -152,43 +154,24 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
               />
             ) : (
               <View style={[styles.preview, { backgroundColor: C.card2, borderColor: C.border }]}>
-                <Ionicons name="play-circle-outline" size={44} color={C.lavender} />
-                <Text style={[styles.venueName, { color: C.text }]} numberOfLines={2}>{item.venueName}</Text>
-                <Text style={[styles.caption, { color: C.textMuted }]}>
-                  {lang === "fr" ? "Publicité vidéo" : "Video advertisement"}
-                </Text>
+                <LinearGradient
+                  colors={["rgba(8,6,22,0.2)", "rgba(8,6,22,0.72)"]}
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
+                <View style={styles.previewBadge}>
+                  <Text style={styles.previewBadgeText}>{lang === "fr" ? "SPONSORISÉ" : "SPONSORED"}</Text>
+                </View>
+                <Ionicons name="play-circle-outline" size={44} color="#fff" />
+                <View style={styles.previewContent}>
+                  <Text style={styles.previewVenueName} numberOfLines={1}>{item.venueName}</Text>
+                  {item.venueCity ? <Text style={styles.previewCity} numberOfLines={1}>{item.venueCity}</Text> : null}
+                </View>
               </View>
             )}
           </Animated.View>
         )}
       />
-      {events.length > 1 && (
-        <View style={styles.pagination}>
-          <TouchableOpacity
-            onPress={() => goTo(selectedIndex - 1)}
-            disabled={selectedIndex === 0 || fullscreen}
-            accessibilityRole="button"
-            accessibilityLabel={lang === "fr" ? "Vidéo précédente" : "Previous video"}
-            testID="venue-ad-previous"
-            style={[styles.navButton, { opacity: selectedIndex === 0 || fullscreen ? 0.3 : 1 }]}
-          >
-            <Ionicons name="chevron-back" size={23} color={C.text} />
-          </TouchableOpacity>
-          <Text style={[styles.caption, { color: C.textMuted }]} accessibilityLiveRegion="polite">
-            {lang === "fr" ? "Vidéo" : "Video"} {selectedIndex + 1} / {events.length}
-          </Text>
-          <TouchableOpacity
-            onPress={() => goTo(selectedIndex + 1)}
-            disabled={selectedIndex === events.length - 1 || fullscreen}
-            accessibilityRole="button"
-            accessibilityLabel={lang === "fr" ? "Vidéo suivante" : "Next video"}
-            testID="venue-ad-next"
-            style={[styles.navButton, { opacity: selectedIndex === events.length - 1 || fullscreen ? 0.3 : 1 }]}
-          >
-            <Ionicons name="chevron-forward" size={23} color={C.text} />
-          </TouchableOpacity>
-        </View>
-      )}
     </View>
   );
 }
@@ -366,8 +349,18 @@ const styles = StyleSheet.create({
   },
   preview: {
     height: CARD_HEIGHT, borderRadius: 22, borderWidth: 1,
-    justifyContent: "center", alignItems: "center", padding: 14, gap: 12,
+    justifyContent: "center", alignItems: "center", overflow: "hidden",
   },
+  previewBadge: {
+    position: "absolute", top: 14, left: 14,
+    borderRadius: 18, backgroundColor: "rgba(8,6,22,0.82)",
+    borderWidth: 1, borderColor: "rgba(255,255,255,0.2)",
+    paddingHorizontal: 11, paddingVertical: 6,
+  },
+  previewBadgeText: { fontFamily: Fonts.bold, fontSize: 10, color: "#fff", letterSpacing: 1.2 },
+  previewContent: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 16, gap: 4 },
+  previewVenueName: { fontFamily: Fonts.bold, fontSize: 20, lineHeight: 25, color: "#fff" },
+  previewCity: { fontFamily: Fonts.medium, fontSize: 14, lineHeight: 20, color: "rgba(255,255,255,0.82)" },
   adBadge: {
     position: "absolute",
     top: 14,
@@ -441,9 +434,5 @@ const styles = StyleSheet.create({
   },
   adDiscoverText: { fontFamily: Fonts.semiBold, fontSize: 14, color: "#fff" },
   fullscreenError: { position: "absolute", left: 12, right: 12, bottom: 70, alignItems: "center" },
-  venueName: { fontFamily: Fonts.bold, fontSize: 18, lineHeight: 24 },
-  caption: { fontFamily: Fonts.medium, fontSize: 14, lineHeight: 20 },
-  navButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  pagination: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
   error: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
 });
