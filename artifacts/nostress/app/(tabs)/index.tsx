@@ -28,7 +28,6 @@ import {
 } from "@/constants/typography";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CategoryPill } from "@/components/CategoryPill";
-import { CategoryKey } from "@/constants/data";
 import { LocationPickerModal } from "@/components/LocationPickerModal";
 import { EventCard } from "@/components/EventCard";
 import { VenueCard } from "@/components/VenueCard";
@@ -162,7 +161,7 @@ const fc = StyleSheet.create({
 export default function HomeScreen() {
   const t = useT();
   const C = useColors();
-  const { lang, selectedCity, setSelectedCity, selectedCategory, setSelectedCategory, configEventCategories, configCities, unreadCount, isFavoriteVenue, toggleFavoriteVenue } = useApp();
+  const { lang, selectedCity, setSelectedCity, selectedCategory, setSelectedCategory, configEventCategories, configCities, unreadCount, isFavoriteVenue, toggleFavoriteVenue, refreshConfig } = useApp();
   const insets = useSafeAreaInsets();
   const lowData = useLowDataMode();
   const venueVideoAdsQuery = useGetVenueVideoAds();
@@ -182,6 +181,7 @@ export default function HomeScreen() {
   const [filterOpen, setFilterOpen]           = useState(false);
   const [filters, setFilters]                 = useState(DEFAULT_FILTERS);
   const [draftFilters, setDraftFilters]       = useState(DEFAULT_FILTERS);
+  const [draftCategory, setDraftCategory] = useState("");
   const [locationRefreshKey, setLocationRefreshKey] = useState(0);
   // Localisation
   const [showLocationPicker, setShowLocationPicker] = useState(false);
@@ -256,13 +256,14 @@ export default function HomeScreen() {
     setApiEvents([]); setApiVenues([]); setPopularEvents([]); setPopularVenues([]);
     fadeAnim.setValue(0);
     initialLoad();
-  }, [initialLoad]));
+    void refreshConfig();
+  }, [initialLoad, refreshConfig]));
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     setLocationRefreshKey((key) => key + 1);
-    Promise.allSettled([loadEvents(), venueVideoAdsQuery.refetch()]).finally(() => setRefreshing(false));
-  }, [loadEvents, venueVideoAdsQuery.refetch]);
+    Promise.allSettled([loadEvents(), venueVideoAdsQuery.refetch(), refreshConfig()]).finally(() => setRefreshing(false));
+  }, [loadEvents, venueVideoAdsQuery.refetch, refreshConfig]);
 
   // Derived data
   const allEvents = useMemo(() => apiEvents.map((e) => ({
@@ -342,14 +343,24 @@ export default function HomeScreen() {
     if (filters.dateRange !== "all") n++;
     if (filters.priceMode !== "all") n++;
     if (filters.sort !== "dateAsc") n++;
+    if (selectedCategory) n++;
     return n;
-  }, [filters]);
+  }, [filters, selectedCategory]);
 
   const topInset = Platform.OS === "web" ? 67 : insets.top;
 
-  const openFilters  = () => { setDraftFilters(filters); setFilterOpen(true); };
-  const applyFilters = () => { setFilters(draftFilters); setFilterOpen(false); };
-  const resetFilters = () => setDraftFilters(DEFAULT_FILTERS);
+  const openFilters  = () => {
+    setDraftFilters(filters);
+    setDraftCategory(selectedCategory);
+    setFilterOpen(true);
+    void refreshConfig();
+  };
+  const applyFilters = () => {
+    setFilters(draftFilters);
+    setSelectedCategory(configEventCategories.some((category) => category.key === draftCategory) ? draftCategory : "");
+    setFilterOpen(false);
+  };
+  const resetFilters = () => { setDraftFilters(DEFAULT_FILTERS); setDraftCategory(""); };
   const openAllEvents = () => {
     const params = new URLSearchParams({
       dateRange: filters.dateRange, priceMode: filters.priceMode, sort: filters.sort,
@@ -702,7 +713,7 @@ export default function HomeScreen() {
               </Text>
               {activeFilterCount > 0 && (
                 <TouchableOpacity
-                  onPress={() => setFilters(DEFAULT_FILTERS)}
+                  onPress={() => { setFilters(DEFAULT_FILTERS); setSelectedCategory(""); }}
                   style={[s.emptyBtn, { backgroundColor: C.lavender }]}
                 >
                   <Text style={s.emptyBtnText}>{lang === "fr" ? "Réinitialiser les filtres" : "Reset filters"}</Text>
@@ -731,6 +742,20 @@ export default function HomeScreen() {
             </Text>
 
             <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={[s.sheetLabel, { color: C.text }]}>
+                {lang === "fr" ? "Catégories d’événements" : "Event categories"}
+              </Text>
+              <View style={s.chipRow} testID="home-event-category-filters">
+                <CategoryPill categoryKey="" selected={!draftCategory} onPress={() => setDraftCategory("")} />
+                {configEventCategories.map((category) => (
+                  <CategoryPill
+                    key={category.key}
+                    categoryKey={category.key}
+                    selected={draftCategory === category.key}
+                    onPress={() => setDraftCategory(category.key)}
+                  />
+                ))}
+              </View>
               <Text style={[s.sheetLabel, { color: C.text }]}>{lang === "fr" ? "Quand" : "When"}</Text>
               <View style={s.chipRow}>
                 {([

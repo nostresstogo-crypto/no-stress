@@ -30,6 +30,7 @@ import { shareWithImage } from "@/lib/shareWithImage";
 import ReportButton from "@/components/ReportButton";
 import ReviewModal from "@/components/ReviewModal";
 import { NavigationOptionsSheet } from "@/components/common/NavigationOptionsSheet";
+import { eventCategoryLabel } from "@/lib/eventCategoryLabel";
 
 const { width: SW, height: SH } = Dimensions.get("window");
 const HERO_H = SH * 0.38;
@@ -39,7 +40,7 @@ export default function EventDetailScreen() {
   const t = useT();
   const C = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { lang, isFavorite, toggleFavorite, myEvents, user, authFetch } = useApp();
+  const { lang, isFavorite, toggleFavorite, myEvents, user, authFetch, configEventCategories } = useApp();
   const insets = useSafeAreaInsets();
 
   const [activeIdx, setActiveIdx] = useState(0);
@@ -351,7 +352,7 @@ export default function EventDetailScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[s.category, { color: C.lavender }]}>
-          {event.category.toUpperCase()}
+          {eventCategoryLabel(configEventCategories, event.category, lang).toUpperCase()}
         </Text>
         <Text style={[s.title, { color: C.text }]}>{title}</Text>
 

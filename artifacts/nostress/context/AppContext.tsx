@@ -11,7 +11,7 @@ import React, {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useColorScheme, AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
-import { Lang } from "@/constants/i18n";
+import { Lang, translations } from "@/constants/i18n";
 import { getThemeColors, ColorPalette } from "@/constants/colors";
 import { MOCK_CITIES, MOCK_EVENTS, EVENT_CATEGORIES, VENUE_TYPES, COUNTRIES } from "@/constants/data";
 import { registerPushPreferences } from "@/lib/pushNotifications";
@@ -241,8 +241,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     EVENT_CATEGORIES.map((c, i) => ({
       id: i + 1,
       key: c.key,
-      labelFr: c.key,
-      labelEn: c.key,
+      labelFr: translations.fr[c.key] || c.key,
+      labelEn: translations.en[c.key] || translations.fr[c.key] || c.key,
       icon: c.icon,
       color: c.color,
       sortOrder: i,
@@ -262,31 +262,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     COUNTRIES.map((c, i) => ({ id: i + 1, code: c.code, name: c.name, emoji: c.emoji }))
   );
 
-  const refreshConfig = useCallback(async () => {
-    try {
-      const [countriesRes, citiesRes, catsRes, typesRes] = await Promise.all([
-        fetch(`${API_BASE}/config/countries`),
-        fetch(`${API_BASE}/config/cities`),
-        fetch(`${API_BASE}/config/event-categories`),
-        fetch(`${API_BASE}/config/venue-types`),
+  const configRefreshRef = useRef<Promise<void> | null>(null);
+  const refreshConfig = useCallback((): Promise<void> => {
+    // Focus, pull-to-refresh and app resume can occur together.
+    if (configRefreshRef.current) return configRefreshRef.current;
+    async function loadCollection<T>(path: string, key: string, apply: (items: T[]) => void) {
+      const response = await fetch(`${API_BASE}/config/${path}`);
+      if (!response.ok) throw new Error(`Configuration request failed: ${path}`);
+      const data = await response.json();
+      if (!Array.isArray(data?.[key])) throw new Error(`Invalid configuration: ${path}`);
+      apply(data[key]);
+    }
+    configRefreshRef.current = (async () => {
+      // One unavailable collection must not prevent categories from refreshing.
+      const results = await Promise.allSettled([
+        loadCollection<ConfigCountry>("countries", "countries", setConfigCountries),
+        loadCollection<ConfigCity>("cities", "cities", setConfigCities),
+        loadCollection<ConfigEventCategory>("event-categories", "eventCategories", (items) => {
+          setConfigEventCategories(items);
+          setSelectedCategory((current) => items.some((item) => item.key === current) ? current : "");
+        }),
+        loadCollection<ConfigVenueType>("venue-types", "venueTypes", setConfigVenueTypes),
       ]);
-      if (countriesRes.ok) {
-        const data = await countriesRes.json();
-        if (Array.isArray(data?.countries) && data.countries.length > 0) setConfigCountries(data.countries);
+      if (results.some((result) => result.status === "rejected")) {
+        console.warn("[config] Some configuration could not be refreshed; keeping its last loaded values.");
       }
-      if (citiesRes.ok) {
-        const data = await citiesRes.json();
-        if (Array.isArray(data?.cities) && data.cities.length > 0) setConfigCities(data.cities);
-      }
-      if (catsRes.ok) {
-        const data = await catsRes.json();
-        if (Array.isArray(data?.eventCategories) && data.eventCategories.length > 0) setConfigEventCategories(data.eventCategories);
-      }
-      if (typesRes.ok) {
-        const data = await typesRes.json();
-        if (Array.isArray(data?.venueTypes) && data.venueTypes.length > 0) setConfigVenueTypes(data.venueTypes);
-      }
-    } catch {}
+    })().finally(() => { configRefreshRef.current = null; });
+    return configRefreshRef.current;
   }, []);
 
   useEffect(() => { refreshConfig(); }, [refreshConfig]);
@@ -649,6 +651,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       appStateRef.current = nextState;
       // Trigger only on background/inactive → active (app resumed)
       if (nextState === "active" && prev !== "active") {
+        void refreshConfig();
         if (user?.role === "structure") {
           refreshPartnerProfile();
           fetchPartnerNotifications();
@@ -656,7 +659,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     });
     return () => sub.remove();
-  }, [appReady, user?.role, refreshPartnerProfile, fetchPartnerNotifications]);
+  }, [appReady, user?.role, refreshPartnerProfile, fetchPartnerNotifications, refreshConfig]);
 
   // Fetch server inbox whenever a partner identity becomes active (login / account switch).
   // This fires independently of appReady so a partner logging in mid-session gets their inbox.

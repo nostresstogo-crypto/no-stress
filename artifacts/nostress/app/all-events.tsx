@@ -15,8 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as Location from "expo-location";
 import { safePush } from "@/lib/navigation";
-import { useApp, useColors, useT } from "@/context/AppContext";
-import { CATEGORIES } from "@/constants/data";
+import { useApp, useColors } from "@/context/AppContext";
+import { eventCategoryLabel } from "@/lib/eventCategoryLabel";
 import { EventCard } from "@/components/EventCard";
 import { API_BASE } from "@/lib/apiBase";
 import { parseDateLocal } from "@/lib/formatDate";
@@ -25,8 +25,7 @@ const DISTANCE_OPTIONS = [2, 5, 10, 25, 50];
 
 export default function AllEventsScreen() {
   const C = useColors();
-  const { lang, configCountries, configCities } = useApp();
-  const t = useT();
+  const { lang, configCountries, configCities, configEventCategories, refreshConfig } = useApp();
   const insets = useSafeAreaInsets();
   const isFr = lang === "fr";
   const styles = useMemo(() => makeStyles(C), [C]);
@@ -114,6 +113,8 @@ export default function AllEventsScreen() {
     return () => { requestId.current += 1; };
   }, [load]));
 
+  useFocusEffect(useCallback(() => { void refreshConfig(); }, [refreshConfig]));
+
   const requestLocation = async () => {
     setLocating(true);
     try {
@@ -197,7 +198,7 @@ export default function AllEventsScreen() {
           {country ? <Text style={styles.activeSummaryText}>{country}</Text> : null}
           {city ? <Text style={styles.activeSummaryText}>{city}</Text> : null}
           {quartier ? <Text style={styles.activeSummaryText}>{quartier}</Text> : null}
-          {category ? <Text style={styles.activeSummaryText}>{t(category as any)}</Text> : null}
+          {category ? <Text style={styles.activeSummaryText}>{eventCategoryLabel(configEventCategories, category, lang)}</Text> : null}
           {coords && radiusKm ? <Text style={styles.activeSummaryText}>{radiusKm} km</Text> : null}
           <TouchableOpacity onPress={resetFilters} hitSlop={6}>
             <Text style={[styles.activeSummaryText, { color: C.lavender }]}>{isFr ? "Effacer ✕" : "Clear ✕"}</Text>
@@ -318,14 +319,17 @@ export default function AllEventsScreen() {
               {isFr ? "Toutes catégories" : "All categories"}
             </Text>
           </TouchableOpacity>
-          {CATEGORIES.map((c) => (
+          {configEventCategories.map((c) => (
             <TouchableOpacity
               key={c.key}
+              testID={`all-events-category-${c.key}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: category === c.key }}
               onPress={() => setCategory(category === c.key ? "" : c.key)}
               style={[styles.chip, category === c.key && styles.chipActive]}
             >
               <Text style={[styles.chipText, category === c.key && styles.chipTextActive]}>
-                {t(c.key as any)}
+                {eventCategoryLabel(configEventCategories, c.key, lang)}
               </Text>
             </TouchableOpacity>
           ))}

@@ -14,6 +14,7 @@ import { ColorPalette } from "@/constants/colors";
 import { formatDateLocalized } from "@/lib/formatDate";
 import { Fonts, FontSize, LetterSpacing } from "@/constants/typography";
 import { ResilientImage } from "@/components/common/ResilientImage";
+import { eventCategoryLabel } from "@/lib/eventCategoryLabel";
 
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = width * 0.72;
@@ -296,7 +297,7 @@ function makeStyles(C: ColorPalette) {
 export function EventCard({ event, onPress, horizontal = false, variant, distanceKm, testID }: EventCardProps) {
   const t = useT();
   const C = useColors();
-  const { lang, isFavorite, toggleFavorite } = useApp();
+  const { lang, isFavorite, toggleFavorite, configEventCategories } = useApp();
   const styles = useMemo(() => makeStyles(C), [C]);
 
   // Resolve variant: explicit variant prop takes priority; fall back to horizontal bool for compat
@@ -305,7 +306,7 @@ export function EventCard({ event, onPress, horizontal = false, variant, distanc
 
   const safeTitle =
     (lang === "fr" ? event.titleFr || event.title : event.title || event.titleFr) || "";
-  const safeCategory = (event.category || "").toUpperCase();
+  const safeCategory = eventCategoryLabel(configEventCategories, event.category || "", lang).toUpperCase();
   const safeVenue = event.venue || "";
   const safeCity = event.city || "";
   const safeLocation = [safeVenue, safeCity].filter(Boolean).join(", ");

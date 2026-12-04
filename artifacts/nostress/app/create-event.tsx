@@ -20,7 +20,7 @@ import * as ImagePicker from "expo-image-picker";
 
 import type { ColorPalette } from "@/constants/colors";
 import { useT, useApp, useColors } from "@/context/AppContext";
-import { CategoryKey } from "@/constants/data";
+import { eventCategoryLabel } from "@/lib/eventCategoryLabel";
 import type { MyEvent } from "@/context/AppContext";
 import { API_BASE } from "@/lib/apiBase";
 import { uploadToStorage } from "@/lib/imageUpload";
@@ -31,7 +31,7 @@ import { DateField, TimeField, todayISO } from "@/components/DateTimeField";
 type FormData = {
   titleFr: string;
   titleEn: string;
-  category: CategoryKey | "";
+  category: string;
   venue: string;
   venueId: string;
   quartier: string;
@@ -80,7 +80,7 @@ export default function CreateEventScreen() {
   const styles = useMemo(() => makeStyles(C), [C]);
   const sectionStyles = useMemo(() => makeSectionStyles(C), [C]);
   const fieldStyles = useMemo(() => makeFieldStyles(C), [C]);
-  const { lang, addMyEvent, updateMyEvent, user, authFetch, token, configEventCategories } = useApp();
+  const { lang, addMyEvent, updateMyEvent, user, authFetch, token, configEventCategories, refreshConfig } = useApp();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ editId?: string; localId?: string }>();
   const editId = typeof params.editId === "string" ? params.editId : undefined;
@@ -113,7 +113,7 @@ export default function CreateEventScreen() {
         setForm({
           titleFr: ev.title || "",
           titleEn: ev.title || "",
-          category: (ev.category as CategoryKey) || "",
+          category: ev.category || "",
           venue: ev.venue || "",
           venueId: ev.venueId ? String(ev.venueId) : "",
           quartier: ev.quartier || "",
@@ -158,7 +158,8 @@ export default function CreateEventScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchVenues();
-    }, [fetchVenues])
+      void refreshConfig();
+    }, [fetchVenues, refreshConfig])
   );
 
   function setField<K extends keyof FormData>(key: K, value: FormData[K]) {
@@ -410,15 +411,19 @@ export default function CreateEventScreen() {
             value={catSearch}
             onChangeText={setCatSearch}
           />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pillScroll}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.pillScroll}>
             {configEventCategories
-              .filter(cat => !catSearch.trim() || t(cat.key as any).toLowerCase().includes(catSearch.toLowerCase()))
+              .filter(cat => !catSearch.trim() || eventCategoryLabel(configEventCategories, cat.key, lang).toLocaleLowerCase().includes(catSearch.trim().toLocaleLowerCase()))
               .map((cat) => {
-                const label = t(cat.key as any);
+                const label = eventCategoryLabel(configEventCategories, cat.key, lang);
                 const active = form.category === cat.key;
                 return (
                   <TouchableOpacity
                     key={cat.key}
+                    testID={`create-event-category-${cat.key}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    accessibilityState={{ selected: active }}
                     style={[styles.pill, active && { backgroundColor: cat.color + "33", borderColor: cat.color }]}
                     onPress={() => setField("category", cat.key)}
                   >
