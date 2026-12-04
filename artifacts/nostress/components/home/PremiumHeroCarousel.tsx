@@ -1,12 +1,13 @@
 /**
- * Video-only home carousel. Neighbouring cards stay visible; only the selected
- * card owns a player. Native controls remain enabled in inline and fullscreen.
+ * Video-only home carousel with the original full-bleed ad presentation.
+ * The native player controls are enabled when the video enters fullscreen.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated, AppState, FlatList, NativeScrollEvent, NativeSyntheticEvent,
   StyleSheet, Text, TouchableOpacity, useWindowDimensions, View,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { useEventListener } from "expo";
@@ -16,6 +17,8 @@ import { Fonts } from "@/constants/typography";
 import { safePush } from "@/lib/navigation";
 
 const GAP = 12;
+const CARD_MARGIN = 16;
+const CARD_HEIGHT = 290;
 
 export interface CarouselVenueAd {
   id: string;
@@ -37,7 +40,9 @@ interface Props {
 export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
   const C = useColors();
   const { width } = useWindowDimensions();
-  const cardWidth = Math.min(width * 0.84, 620);
+  // Keep a clear glimpse of the neighboring slide without shrinking the video
+  // enough to lose the original, edge-to-edge card presentation.
+  const cardWidth = Math.min(width - CARD_MARGIN * 2 - 16, 620);
   const stride = cardWidth + GAP;
   const gutter = (width - cardWidth) / 2;
   const [activeIdx, setActiveIdx] = useState(0);
@@ -207,6 +212,7 @@ function ActiveVenueAdSlide({ item, lang, shouldPlay, onAdEnd, onFullscreenChang
   const [isPlaying, setIsPlaying] = useState(player.playing);
   const [isMuted, setIsMuted] = useState(player.muted);
   const [hasError, setHasError] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
 
   useEffect(() => {
@@ -229,6 +235,11 @@ function ActiveVenueAdSlide({ item, lang, shouldPlay, onAdEnd, onFullscreenChang
     else player.replay();
   });
 
+  const toggleAudio = () => {
+    player.muted = !player.muted;
+    if (!player.playing) player.play();
+  };
+
   const enterFullscreen = async () => {
     setFullscreenError(false);
     try {
@@ -239,108 +250,200 @@ function ActiveVenueAdSlide({ item, lang, shouldPlay, onAdEnd, onFullscreenChang
   };
 
   return (
-    <View style={[styles.activeCard, { backgroundColor: C.card, borderColor: C.border }]}>
-      <View style={[styles.videoFrame, { backgroundColor: C.card2 }]}>
+    <View style={styles.slideOuter}>
+      <View style={[styles.card, { backgroundColor: C.card2, borderColor: C.border }]}>
         <VideoView
           ref={videoViewRef}
           player={player}
           style={StyleSheet.absoluteFill}
-          contentFit="contain"
-          nativeControls
+          contentFit="cover"
+          // Preserve the original clean inline ad look. Native transport and
+          // exit-fullscreen controls are switched on while fullscreen is open.
+          nativeControls={isFullscreen}
           showsTimecodes
           requiresLinearPlayback={false}
           playsInline
           fullscreenOptions={{ enable: true, orientation: "landscape" }}
           onFullscreenEnter={() => {
             fullscreenRef.current = true;
+            setIsFullscreen(true);
             onFullscreenChange(true);
           }}
           onFullscreenExit={() => {
             fullscreenRef.current = false;
+            setIsFullscreen(false);
             onFullscreenChange(false);
             if (endedInFullscreenRef.current) {
               endedInFullscreenRef.current = false;
-              // Do not unmount the native controller during fullscreen dismissal.
               if (shouldPlay) player.replay();
             }
           }}
           testID="venue-ad-video"
         />
-        {hasError && (
-          <View style={[styles.error, { backgroundColor: C.card2 }]} pointerEvents="none">
-            <Text style={[styles.caption, { color: C.text }]}>
-              {lang === "fr" ? "Vidéo indisponible" : "Video unavailable"}
-            </Text>
-          </View>
-        )}
-      </View>
-      <View style={styles.details}>
-        <Text style={[styles.sponsored, { color: C.lavender }]}>
-          {lang === "fr" ? "SPONSORISÉ" : "SPONSORED"}
-        </Text>
-        <Text style={[styles.venueName, { color: C.text }]} numberOfLines={2}>{item.venueName}</Text>
-        {item.venueCity ? <Text style={[styles.caption, { color: C.textMuted }]}>{item.venueCity}</Text> : null}
-        <View style={styles.controls}>
+        <LinearGradient
+          colors={["rgba(8,6,22,0.3)", "transparent", "rgba(8,6,22,0.78)"]}
+          locations={[0, 0.4, 1]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <View style={styles.adBadge}>
+          <Text style={styles.adBadgeText}>{lang === "fr" ? "SPONSORISÉ" : "SPONSORED"}</Text>
+        </View>
+        <View style={styles.adControls}>
           <TouchableOpacity
-            style={styles.navButton}
-            onPress={() => isPlaying ? player.pause() : player.play()}
-            accessibilityRole="button"
-            accessibilityLabel={isPlaying ? (lang === "fr" ? "Mettre en pause" : "Pause video") : (lang === "fr" ? "Lire la vidéo" : "Play video")}
-            testID="venue-ad-play-control"
-          >
-            <Ionicons name={isPlaying ? "pause" : "play"} size={22} color={C.text} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.navButton}
-            onPress={() => { player.muted = !player.muted; }}
+            style={styles.adControl}
+            onPress={toggleAudio}
             accessibilityRole="button"
             accessibilityLabel={isMuted ? (lang === "fr" ? "Activer le son" : "Turn sound on") : (lang === "fr" ? "Couper le son" : "Mute video")}
             testID="venue-ad-audio-control"
           >
-            <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={22} color={C.text} />
+            <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={18} color="#fff" />
           </TouchableOpacity>
           <TouchableOpacity
-            style={styles.navButton}
+            style={styles.adControl}
             onPress={enterFullscreen}
             accessibilityRole="button"
             accessibilityLabel={lang === "fr" ? "Agrandir la vidéo" : "Expand video"}
+            accessibilityHint={lang === "fr" ? "Ouvre le lecteur vidéo avec ses commandes natives" : "Opens the video player with native controls"}
             testID="venue-ad-fullscreen-control"
           >
-            <Ionicons name="expand-outline" size={22} color={C.text} />
+            <Ionicons name="expand-outline" size={17} color="#fff" />
           </TouchableOpacity>
+        </View>
+        {!isPlaying && !hasError ? (
           <TouchableOpacity
-            style={styles.discover}
+            style={styles.adPlayButton}
+            onPress={() => player.play()}
+            accessibilityRole="button"
+            accessibilityLabel={lang === "fr" ? "Lire la vidéo" : "Play video"}
+            testID="venue-ad-play-control"
+          >
+            <Ionicons name="play" size={24} color="#fff" />
+          </TouchableOpacity>
+        ) : null}
+        {hasError && (
+          <View style={styles.error} pointerEvents="none">
+            <Text style={styles.adErrorText}>{lang === "fr" ? "Vidéo indisponible" : "Video unavailable"}</Text>
+          </View>
+        )}
+        <View style={styles.adContent}>
+          <View style={styles.adTextBlock}>
+            <Text style={styles.adVenueName} numberOfLines={1}>{item.venueName}</Text>
+            {item.venueCity ? <Text style={styles.adVenueCity} numberOfLines={1}>{item.venueCity}</Text> : null}
+          </View>
+          <TouchableOpacity
+            style={styles.adDiscover}
             onPress={() => safePush(`/venue/api_${item.venueId}`)}
+            activeOpacity={0.82}
             accessibilityRole="button"
             accessibilityLabel={lang === "fr" ? `Découvrir ${item.venueName}` : `Discover ${item.venueName}`}
             testID="venue-ad-discover"
           >
-            <Text style={[styles.caption, { color: C.lavender, fontFamily: Fonts.semiBold }]}>{lang === "fr" ? "Découvrir" : "Discover"}</Text>
-            <Ionicons name="arrow-forward" size={17} color={C.lavender} />
+            <Text style={styles.adDiscoverText}>{lang === "fr" ? "Découvrir" : "Discover"}</Text>
+            <Ionicons name="arrow-forward" size={15} color="#fff" />
           </TouchableOpacity>
         </View>
-        {fullscreenError && <Text accessibilityRole="alert" style={[styles.caption, { color: C.textMuted }]}>
-          {lang === "fr" ? "Impossible d’ouvrir le plein écran. Réessayez." : "Could not open fullscreen. Try again."}
-        </Text>}
+        {fullscreenError && (
+          <View style={styles.fullscreenError} accessibilityRole="alert">
+            <Text style={styles.adErrorText}>
+              {lang === "fr" ? "Impossible d’ouvrir le plein écran. Réessayez." : "Could not open fullscreen. Try again."}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  activeCard: { borderRadius: 22, overflow: "hidden", borderWidth: 1 },
-  videoFrame: { height: 250, overflow: "hidden" },
+  slideOuter: { width: "100%" },
+  card: {
+    height: CARD_HEIGHT,
+    borderRadius: 22,
+    overflow: "hidden",
+    borderWidth: 1,
+    backgroundColor: "#1F2447",
+  },
   preview: {
-    minHeight: 403, borderRadius: 22, borderWidth: 1,
+    height: CARD_HEIGHT, borderRadius: 22, borderWidth: 1,
     justifyContent: "center", alignItems: "center", padding: 14, gap: 12,
   },
-  details: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6, gap: 4 },
+  adBadge: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    borderRadius: 18,
+    backgroundColor: "rgba(8,6,22,0.82)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.2)",
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  adBadgeText: { fontFamily: Fonts.bold, fontSize: 10, color: "#fff", letterSpacing: 1.2 },
+  adControls: { position: "absolute", top: 12, right: 12, flexDirection: "row", gap: 8 },
+  adControl: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(8,6,22,0.74)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+  },
+  adPlayButton: {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    width: 56,
+    height: 56,
+    marginLeft: -28,
+    marginTop: -28,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(8,6,22,0.72)",
+  },
+  adErrorText: {
+    fontFamily: Fonts.medium,
+    fontSize: 14,
+    color: "#fff",
+    backgroundColor: "rgba(8,6,22,0.78)",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  adContent: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 12,
+    padding: 16,
+  },
+  adTextBlock: { flex: 1, gap: 4 },
+  adVenueName: { fontFamily: Fonts.bold, fontSize: 20, lineHeight: 25, color: "#fff" },
+  adVenueCity: { fontFamily: Fonts.medium, fontSize: 14, lineHeight: 20, color: "rgba(255,255,255,0.82)" },
+  adDiscover: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.3)",
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+  adDiscoverText: { fontFamily: Fonts.semiBold, fontSize: 14, color: "#fff" },
+  fullscreenError: { position: "absolute", left: 12, right: 12, bottom: 70, alignItems: "center" },
   venueName: { fontFamily: Fonts.bold, fontSize: 18, lineHeight: 24 },
   caption: { fontFamily: Fonts.medium, fontSize: 14, lineHeight: 20 },
-  sponsored: { fontFamily: Fonts.bold, fontSize: 10, letterSpacing: 1.4 },
-  controls: { flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
   navButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  discover: { marginLeft: "auto", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
   pagination: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
-  error: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", padding: 16 },
+  error: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
 });

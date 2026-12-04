@@ -41,10 +41,14 @@ test("upcoming cards are not re-truncated in low-data mode and follow trending v
   assert.match(home, /variant="homeUpcoming"/);
 });
 
-test("video controls stay native, including fullscreen, with separate inline controls", () => {
+test("the original full-bleed ad card is restored and fullscreen keeps native exit controls", () => {
   const carousel = readFileSync(new URL("../../components/home/PremiumHeroCarousel.tsx", import.meta.url), "utf8");
-  assert.match(carousel, /\bnativeControls\s/);
-  assert.doesNotMatch(carousel, /nativeControls=\{false\}/);
+  assert.match(carousel, /contentFit="cover"/);
+  assert.match(carousel, /nativeControls=\{isFullscreen\}/);
+  assert.match(carousel, /setIsFullscreen\(true\)/);
+  assert.match(carousel, /setIsFullscreen\(false\)/);
+  assert.match(carousel, /<LinearGradient/);
+  assert.match(carousel, /style={styles\.adContent}/);
   assert.match(carousel, /showsTimecodes/);
   assert.match(carousel, /requiresLinearPlayback=\{false\}/);
   assert.match(carousel, /fullscreenOptions=\{\{ enable: true/);
