@@ -45,17 +45,21 @@ test("the video carousel shows neighboring card edges without a numbered control
   const carousel = readFileSync(new URL("../../components/home/PremiumHeroCarousel.tsx", import.meta.url), "utf8");
   assert.match(carousel, /contentFit="cover"/);
   assert.match(carousel, /width \* 0\.88/);
-  assert.match(carousel, /marginRight: index < events\.length - 1 \? -CARD_OVERLAP : 0/);
-  assert.match(carousel, /cardWidth - CARD_OVERLAP/);
-  // At phone sizes, the main video is wider AND the exposed neighbor is larger.
+  assert.match(carousel, /const CARD_GAP = 6/);
+  assert.match(carousel, /cardWidth \+ CARD_GAP/);
+  assert.match(carousel, /ItemSeparatorComponent=.*width: CARD_GAP/);
+  assert.doesNotMatch(carousel, /CARD_OVERLAP|marginRight:.*-/);
+  // Slides stay separate throughout a swipe, while neighbors remain visible.
   for (const width of [320, 375, 390, 430]) {
-    const previousWidth = width * 0.82;
-    const currentWidth = width * 0.88;
-    const previousPeek = (width - previousWidth) / 2 - 12 - previousWidth * 0.04;
-    const currentPeek = (width - currentWidth) / 2 + 22 - currentWidth * 0.01;
-    assert.ok(currentWidth > previousWidth);
-    assert.ok(currentPeek > previousPeek);
-    assert.ok(currentPeek >= 36);
+    const cardWidth = width * 0.88;
+    const stride = cardWidth + 6;
+    const peek = (width - cardWidth) / 2 - 6 - cardWidth * 0.01;
+    assert.ok(peek >= 10);
+    for (const offset of [0, stride / 4, stride / 2, stride]) {
+      const currentRight = cardWidth - offset;
+      const nextLeft = stride - offset;
+      assert.ok(nextLeft - currentRight >= 6 - Number.EPSILON * width);
+    }
   }
   assert.match(carousel, /opacity: scrollX\.interpolate/);
   assert.match(carousel, /previewVenueName/);

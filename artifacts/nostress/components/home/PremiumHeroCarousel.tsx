@@ -16,8 +16,8 @@ import { useColors } from "@/context/AppContext";
 import { Fonts } from "@/constants/typography";
 import { safePush } from "@/lib/navigation";
 
-// Overlap neighboring cards instead of wasting the side gutters on a gap.
-const CARD_OVERLAP = 22;
+// Keep every slide in its own cell: native video surfaces must never overlap.
+const CARD_GAP = 6;
 const CARD_HEIGHT = 290;
 
 export interface CarouselVenueAd {
@@ -40,9 +40,9 @@ interface Props {
 export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
   const C = useColors();
   const { width } = useWindowDimensions();
-  // A wider main video, with neighboring cards tucked behind its rounded edges.
+  // Preserve the wide video while exposing a separate sliver of its neighbors.
   const cardWidth = Math.min(width * 0.88, 680);
-  const stride = cardWidth - CARD_OVERLAP;
+  const stride = cardWidth + CARD_GAP;
   const gutter = (width - cardWidth) / 2;
   const [activeIdx, setActiveIdx] = useState(0);
   const [appState, setAppState] = useState(AppState.currentState);
@@ -100,6 +100,7 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
         scrollEnabled={!fullscreen && events.length > 1}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingHorizontal: gutter }}
+        ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
         showsHorizontalScrollIndicator={false}
         snapToInterval={stride}
         decelerationRate="fast"
@@ -123,8 +124,6 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
         renderItem={({ item, index }) => (
           <Animated.View style={{
             width: cardWidth,
-            marginRight: index < events.length - 1 ? -CARD_OVERLAP : 0,
-            zIndex: index === selectedIndex ? 2 : 1,
             paddingVertical: 10,
             opacity: scrollX.interpolate({
               inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
@@ -133,7 +132,7 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
             transform: [
               { scale: scrollX.interpolate({
                 inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
-                 outputRange: [0.98, 1, 0.98], extrapolate: "clamp",
+                outputRange: [0.98, 1, 0.98], extrapolate: "clamp",
               }) },
               { translateY: scrollX.interpolate({
                 inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
