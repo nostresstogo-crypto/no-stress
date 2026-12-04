@@ -32,12 +32,13 @@ import { CategoryKey } from "@/constants/data";
 import { LocationPickerModal } from "@/components/LocationPickerModal";
 import { EventCard } from "@/components/EventCard";
 import { VenueCard } from "@/components/VenueCard";
-import { PremiumHeroCarousel, type CarouselEvent, type CarouselItem } from "@/components/home/PremiumHeroCarousel";
+import { PremiumHeroCarousel, type CarouselItem } from "@/components/home/PremiumHeroCarousel";
 import { AIAssistantLogo } from "@/components/AIAssistantLogo";
 import { API_BASE } from "@/lib/apiBase";
 import { useGetVenueVideoAds } from "@workspace/api-client-react";
 import { NearbyVenues } from "@/components/home/NearbyEvents";
 import { buildHomeCarousel } from "@/lib/homeCarousel";
+import { selectHomeUpcoming } from "@/lib/homeUpcoming";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type ApiEvent = {
@@ -328,14 +329,11 @@ export default function HomeScreen() {
   }, [filteredEvents, popularEvents]);
 
   const carouselEvents = useMemo<CarouselItem[]>(() => {
-    const base = popularEvents.length > 0 ? popularEvents : allEvents.slice(0, 6);
-    return buildHomeCarousel(base as CarouselEvent[], venueVideoAdsQuery.data?.ads ?? [], API_BASE);
-  }, [popularEvents, allEvents, venueVideoAdsQuery.data]);
+    return buildHomeCarousel(venueVideoAdsQuery.data?.ads ?? [], API_BASE);
+  }, [venueVideoAdsQuery.data]);
 
   const upcomingEvents = useMemo(() =>
-    [...filteredEvents]
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-      .slice(0, 8),
+    selectHomeUpcoming(filteredEvents),
     [filteredEvents]
   );
 
@@ -488,18 +486,20 @@ export default function HomeScreen() {
         scrollEventThrottle={100}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.lavender} />}
       >
-        {/* ── Hero Carousel ── */}
-        <View style={s.carouselWrap}>
-          {heroLoading || venueVideoAdsQuery.isLoading ? (
+        {/* ── Hero Carousel (ads only) ── */}
+        {venueVideoAdsQuery.isLoading ? (
+          <View style={s.carouselWrap}>
             <SkeletonCard C={C} width={SCREEN_W - 32} height={290} />
-          ) : (
+          </View>
+        ) : carouselEvents.length > 0 ? (
+          <View style={s.carouselWrap}>
             <PremiumHeroCarousel
               events={carouselEvents}
               lang={lang}
               isVisible={heroVisible}
             />
-          )}
-        </View>
+          </View>
+        ) : null}
 
         {/* ── Filter strip ── */}
         <View style={s.filterStrip}>
@@ -588,35 +588,6 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {/* ── Prochainement ── */}
-          {(allLoading || upcomingEvents.length > 0) && (
-            <View style={s.section}>
-              <SectionHeader
-                title={lang === "fr" ? "Événements à venir" : "Coming soon"}
-                seeAllLabel={lang === "fr" ? "Voir tout →" : "See all →"}
-                onSeeAll={openAllEvents}
-                icon={<Ionicons name="calendar-outline" size={16} color={C.lavender} />}
-                C={C}
-              />
-              {allLoading ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.hList}>
-                  {[0, 1, 2].map((i) => <SkeletonCard key={i} C={C} width={200} height={190} />)}
-                </ScrollView>
-              ) : (
-                <View style={s.vList}>
-                  {upcomingEvents.slice(0, lowData ? 5 : 8).map((item) => (
-                    <EventCard
-                      key={"up_" + item.id}
-                      event={item}
-                      variant="homeCompact"
-                      onPress={() => safePush(`/event/${item.id}`)}
-                    />
-                  ))}
-                </View>
-              )}
-            </View>
-          )}
-
           {/* ── Lieux tendance ── */}
           {(venueLoading || popularVenues.length > 0) && (
             <View style={s.section}>
@@ -662,6 +633,36 @@ export default function HomeScreen() {
                     />
                   )}
                 />
+              )}
+            </View>
+          )}
+
+          {/* ── Prochainement ── */}
+          {(allLoading || upcomingEvents.length > 0) && (
+            <View style={s.section}>
+              <SectionHeader
+                title={lang === "fr" ? "Événements à venir" : "Coming soon"}
+                seeAllLabel={lang === "fr" ? "Voir tout →" : "See all →"}
+                onSeeAll={openAllEvents}
+                icon={<Ionicons name="calendar-outline" size={16} color={C.lavender} />}
+                C={C}
+              />
+              {allLoading ? (
+                <View style={s.vList}>
+                  {[0, 1, 2].map((i) => <SkeletonCard key={i} C={C} width={SCREEN_W - 40} height={128} />)}
+                </View>
+              ) : (
+                <View style={s.vList}>
+                  {upcomingEvents.map((item) => (
+                    <EventCard
+                      key={"up_" + item.id}
+                      event={item}
+                      variant="homeUpcoming"
+                      testID={`upcoming-event-${item.id}`}
+                      onPress={() => safePush(`/event/${item.id}`)}
+                    />
+                  ))}
+                </View>
               )}
             </View>
           )}

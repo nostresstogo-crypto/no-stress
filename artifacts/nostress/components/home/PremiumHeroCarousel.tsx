@@ -1,54 +1,21 @@
 /**
- * PremiumHeroCarousel — Carrousel hero immersif pour l'accueil NoStress.
- *
- * Données : reçues via props (popularEvents ou fallback allEvents).
- * Logique API : aucune — le parent gère les fetch.
- * Animations : auto-scroll 5s, pause au swipe, cleanup garanti.
+ * Video-only home carousel. Neighbouring cards stay visible; only the selected
+ * card owns a player. Native controls remain enabled in inline and fullscreen.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AppState,
-  Dimensions,
-  FlatList,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+  Animated, AppState, FlatList, NativeScrollEvent, NativeSyntheticEvent,
+  StyleSheet, Text, TouchableOpacity, useWindowDimensions, View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { useEventListener } from "expo";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { useColors } from "@/context/AppContext";
-import { ColorPalette } from "@/constants/colors";
-import { Fonts, FontSize, LetterSpacing, headingMedium, caption, bodySmall } from "@/constants/typography";
-import { formatDateLocalized } from "@/lib/formatDate";
+import { Fonts } from "@/constants/typography";
 import { safePush } from "@/lib/navigation";
-import { ResilientImage } from "@/components/common/ResilientImage";
 
-const { width: SCREEN_W } = Dimensions.get("window");
-
-const CARD_MARGIN   = 16;
-const CARD_WIDTH    = SCREEN_W - CARD_MARGIN * 2;
-const CARD_HEIGHT   = 290;
-const BORDER_RADIUS = 22;
-const AUTO_INTERVAL = 5000;
-
-export interface CarouselEvent {
-  id: string | number;
-  title?: string | null;
-  titleFr?: string | null;
-  category?: string | null;
-  date?: string | null;
-  time?: string | null;
-  venue?: string | null;
-  city?: string | null;
-  imageUrl?: string | null;
-}
+const GAP = 12;
 
 export interface CarouselVenueAd {
   id: string;
@@ -59,56 +26,33 @@ export interface CarouselVenueAd {
   videoUrl: string;
 }
 
-export type CarouselItem = CarouselEvent | CarouselVenueAd;
+export type CarouselItem = CarouselVenueAd;
 
 interface Props {
-  events: CarouselItem[];
+  events: CarouselVenueAd[];
   lang: string;
   isVisible?: boolean;
 }
 
-function Dot({ active }: { active: boolean }) {
-  const C = useColors();
-  return (
-    <View
-      style={[
-        styles.dot,
-        active
-          ? { width: 22, backgroundColor: "#fff" }
-          : { width: 6, backgroundColor: "rgba(255,255,255,0.4)" },
-      ]}
-    />
-  );
-}
-
 export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
   const C = useColors();
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(width * 0.84, 620);
+  const stride = cardWidth + GAP;
+  const gutter = (width - cardWidth) / 2;
   const [activeIdx, setActiveIdx] = useState(0);
   const [appState, setAppState] = useState(AppState.currentState);
   const [isFocused, setIsFocused] = useState(true);
-  const listRef = useRef<FlatList>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isPausedRef = useRef(false);
-  const canPlay = appState === "active" && isFocused && isVisible;
-
-  const stopTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  const startTimer = useCallback(() => {
-    stopTimer();
-    if (events.length <= 1 || !canPlay || isPausedRef.current) return;
-    const activeItem = events[activeIdx];
-    if (activeItem && "type" in activeItem && activeItem.type === "venue-ad") return;
-    timerRef.current = setTimeout(() => {
-      const next = (activeIdx + 1) % events.length;
-      setActiveIdx(next);
-      listRef.current?.scrollToIndex({ index: next, animated: true });
-    }, AUTO_INTERVAL);
-  }, [activeIdx, canPlay, events, stopTimer]);
+  const [fullscreen, setFullscreen] = useState(false);
+  const listRef = useRef<FlatList<CarouselVenueAd>>(null);
+  const dragging = useRef(false);
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const activeId = useRef<string | undefined>(undefined);
+  const selectedIndex = Math.min(activeIdx, Math.max(0, events.length - 1));
+  const selectedIndexRef = useRef(selectedIndex);
+  selectedIndexRef.current = selectedIndex;
+  activeId.current = events[selectedIndex]?.id;
+  const canPlay = appState === "active" && isFocused && (isVisible || fullscreen);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", setAppState);
@@ -121,124 +65,137 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
   }, []));
 
   useEffect(() => {
-    startTimer();
-    return stopTimer;
-  }, [startTimer, stopTimer]);
-
-  useEffect(() => {
-    if (activeIdx >= events.length) {
-      setActiveIdx(0);
-      listRef.current?.scrollToOffset({ offset: 0, animated: false });
-    }
-  }, [activeIdx, events.length]);
-
-  const advanceAfterAd = useCallback(() => {
-    if (events.length <= 1) return;
-    const next = (activeIdx + 1) % events.length;
+    // Keep position valid after an ad is removed/refetched or the device rotates.
+    const next = selectedIndexRef.current;
     setActiveIdx(next);
-    listRef.current?.scrollToIndex({ index: next, animated: true });
-  }, [activeIdx, events.length]);
+    scrollX.setValue(next * stride);
+    listRef.current?.scrollToOffset({ offset: next * stride, animated: false });
+  }, [events.length, stride, scrollX]);
 
-  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_W);
-    setActiveIdx(Math.max(0, Math.min(idx, events.length - 1)));
-    isPausedRef.current = false;
-    startTimer();
+  const goTo = useCallback((index: number) => {
+    if (fullscreen || index < 0 || index >= events.length) return;
+    dragging.current = false;
+    setActiveIdx(index);
+    listRef.current?.scrollToOffset({ offset: index * stride, animated: true });
+  }, [events.length, fullscreen, stride]);
+
+  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.max(0, Math.min(Math.round(e.nativeEvent.contentOffset.x / stride), events.length - 1));
+    dragging.current = false;
+    setActiveIdx(index);
   };
 
-  if (events.length === 0) {
-    return (
-      <View style={[styles.emptyWrap, { backgroundColor: C.card2 }]}>
-        <Ionicons name="images-outline" size={36} color={C.textMuted} />
-        <Text style={[styles.emptyText, { color: C.textMuted }]}>
-          {lang === "fr" ? "Aucun événement populaire" : "No popular events yet"}
-        </Text>
-      </View>
-    );
-  }
+  if (!events.length) return null;
 
   return (
-    <View style={styles.root}>
-      <FlatList
+    <View testID="home-video-carousel">
+      <Animated.FlatList
         ref={listRef}
         data={events}
-        keyExtractor={(e) => "hero_" + String(e.id)}
         horizontal
-        pagingEnabled
+        scrollEnabled={!fullscreen && events.length > 1}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={{ paddingHorizontal: gutter }}
+        ItemSeparatorComponent={() => <View style={{ width: GAP }} />}
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onScrollEnd}
-        onScrollBeginDrag={() => { isPausedRef.current = true; stopTimer(); }}
-        getItemLayout={(_, i) => ({ length: SCREEN_W, offset: SCREEN_W * i, index: i })}
+        snapToInterval={stride}
         decelerationRate="fast"
-        snapToInterval={SCREEN_W}
-        snapToAlignment="center"
-        extraData={activeIdx}
+        disableIntervalMomentum
+        removeClippedSubviews={false}
+        initialNumToRender={3}
+        windowSize={3}
+        getItemLayout={(_, index) => ({ length: stride, offset: stride * index, index })}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+          { useNativeDriver: true },
+        )}
+        scrollEventThrottle={16}
+        onScrollBeginDrag={() => { dragging.current = true; }}
+        onScrollEndDrag={(event) => {
+          // A slow drag may not produce a momentum-end event (notably on web).
+          if (Math.abs(event.nativeEvent.velocity?.x ?? 0) < 0.05) settle(event);
+        }}
+        onMomentumScrollEnd={settle}
+        extraData={`${selectedIndex}-${canPlay}`}
         renderItem={({ item, index }) => (
-          "type" in item && item.type === "venue-ad"
-            ? <VenueAdSlide
+          <Animated.View style={{
+            width: cardWidth,
+            paddingVertical: 10,
+            transform: [
+              { scale: scrollX.interpolate({
+                inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
+                outputRange: [0.92, 1, 0.92], extrapolate: "clamp",
+              }) },
+              { translateY: scrollX.interpolate({
+                inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
+                outputRange: [10, 0, 10], extrapolate: "clamp",
+              }) },
+            ],
+          }}>
+            {index === selectedIndex ? (
+              <ActiveVenueAdSlide
+                key={item.id}
                 item={item}
                 lang={lang}
-                C={C}
-                isSelected={index === activeIdx}
                 shouldPlay={canPlay}
-                onAdEnd={events.length > 1 ? advanceAfterAd : undefined}
+                onFullscreenChange={setFullscreen}
+                onAdEnd={events.length > 1 ? () => {
+                  if (!dragging.current && canPlay && activeId.current === item.id) {
+                    goTo((index + 1) % events.length);
+                  }
+                } : undefined}
               />
-            : <HeroSlide item={item} lang={lang} C={C} />
+            ) : (
+              <View style={[styles.preview, { backgroundColor: C.card2, borderColor: C.border }]}>
+                <Ionicons name="play-circle-outline" size={44} color={C.lavender} />
+                <Text style={[styles.venueName, { color: C.text }]} numberOfLines={2}>{item.venueName}</Text>
+                <Text style={[styles.caption, { color: C.textMuted }]}>
+                  {lang === "fr" ? "Publicité vidéo" : "Video advertisement"}
+                </Text>
+              </View>
+            )}
+          </Animated.View>
         )}
       />
-
-      {/* Dots */}
       {events.length > 1 && (
-        <View style={styles.dotsRow} pointerEvents="none">
-          {events.map((_, i) => (
-            <Dot key={i} active={i === activeIdx} />
-          ))}
+        <View style={styles.pagination}>
+          <TouchableOpacity
+            onPress={() => goTo(selectedIndex - 1)}
+            disabled={selectedIndex === 0 || fullscreen}
+            accessibilityRole="button"
+            accessibilityLabel={lang === "fr" ? "Vidéo précédente" : "Previous video"}
+            testID="venue-ad-previous"
+            style={[styles.navButton, { opacity: selectedIndex === 0 || fullscreen ? 0.3 : 1 }]}
+          >
+            <Ionicons name="chevron-back" size={23} color={C.text} />
+          </TouchableOpacity>
+          <Text style={[styles.caption, { color: C.textMuted }]} accessibilityLiveRegion="polite">
+            {lang === "fr" ? "Vidéo" : "Video"} {selectedIndex + 1} / {events.length}
+          </Text>
+          <TouchableOpacity
+            onPress={() => goTo(selectedIndex + 1)}
+            disabled={selectedIndex === events.length - 1 || fullscreen}
+            accessibilityRole="button"
+            accessibilityLabel={lang === "fr" ? "Vidéo suivante" : "Next video"}
+            testID="venue-ad-next"
+            style={[styles.navButton, { opacity: selectedIndex === events.length - 1 || fullscreen ? 0.3 : 1 }]}
+          >
+            <Ionicons name="chevron-forward" size={23} color={C.text} />
+          </TouchableOpacity>
         </View>
       )}
     </View>
   );
 }
 
-function VenueAdSlide({
-  item,
-  lang,
-  C,
-  isSelected,
-  shouldPlay,
-  onAdEnd,
-}: {
-  item: CarouselVenueAd;
-  lang: string;
-  C: ColorPalette;
-  isSelected: boolean;
-  shouldPlay: boolean;
-  onAdEnd?: () => void;
-}) {
-  if (!isSelected) {
-    return (
-      <View style={styles.slideOuter}>
-        <View style={[styles.card, { backgroundColor: C.card2, justifyContent: "center", alignItems: "center" }]}>
-          <Ionicons name="videocam-outline" size={32} color={C.gold} />
-          <Text style={[styles.adVenueName, { color: C.text }]} numberOfLines={1}>{item.venueName}</Text>
-        </View>
-      </View>
-    );
-  }
-
-  return <ActiveVenueAdSlide item={item} lang={lang} shouldPlay={shouldPlay} onAdEnd={onAdEnd} />;
-}
-
-function ActiveVenueAdSlide({
-  item,
-  lang,
-  shouldPlay,
-  onAdEnd,
-}: {
+function ActiveVenueAdSlide({ item, lang, shouldPlay, onAdEnd, onFullscreenChange }: {
   item: CarouselVenueAd;
   lang: string;
   shouldPlay: boolean;
   onAdEnd?: () => void;
+  onFullscreenChange: (value: boolean) => void;
 }) {
+  const C = useColors();
   const player = useVideoPlayer(item.videoUrl, (videoPlayer) => {
     videoPlayer.loop = false;
     videoPlayer.muted = false;
@@ -250,14 +207,13 @@ function ActiveVenueAdSlide({
   const [isPlaying, setIsPlaying] = useState(player.playing);
   const [isMuted, setIsMuted] = useState(player.muted);
   const [hasError, setHasError] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState(false);
 
   useEffect(() => {
     if (shouldPlay) player.play();
     else player.pause();
     return () => {
-      // Retain the native view when merely backgrounded; tearing down an iOS
-      // fullscreen controller during an AppState transition is unsafe.
-      try { player.pause(); } catch { /* the hook may already have released it */ }
+      try { player.pause(); } catch { /* The hook can already have released it. */ }
     };
   }, [player, shouldPlay]);
 
@@ -273,368 +229,118 @@ function ActiveVenueAdSlide({
     else player.replay();
   });
 
-  const toggleAudio = () => {
-    const nextMuted = !player.muted;
-    player.muted = nextMuted;
-    setIsMuted(nextMuted);
-    if (!player.playing) player.play();
+  const enterFullscreen = async () => {
+    setFullscreenError(false);
+    try {
+      await videoViewRef.current?.enterFullscreen();
+    } catch {
+      setFullscreenError(true);
+    }
   };
 
-  const discoverVenue = () => safePush(`/venue/api_${item.venueId}`);
-
   return (
-    <View style={styles.slideOuter}>
-      <View style={styles.card}>
+    <View style={[styles.activeCard, { backgroundColor: C.card, borderColor: C.border }]}>
+      <View style={[styles.videoFrame, { backgroundColor: C.card2 }]}>
         <VideoView
           ref={videoViewRef}
           player={player}
           style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          nativeControls={false}
+          contentFit="contain"
+          nativeControls
+          showsTimecodes
+          requiresLinearPlayback={false}
           playsInline
           fullscreenOptions={{ enable: true, orientation: "landscape" }}
-          onFullscreenEnter={() => { fullscreenRef.current = true; }}
+          onFullscreenEnter={() => {
+            fullscreenRef.current = true;
+            onFullscreenChange(true);
+          }}
           onFullscreenExit={() => {
             fullscreenRef.current = false;
+            onFullscreenChange(false);
             if (endedInFullscreenRef.current) {
               endedInFullscreenRef.current = false;
-              // Give the native fullscreen dismissal its own render cycle.
-              // Leave advancement to the next playback end, not its teardown.
+              // Do not unmount the native controller during fullscreen dismissal.
               if (shouldPlay) player.replay();
             }
           }}
+          testID="venue-ad-video"
         />
-        <LinearGradient
-          colors={["rgba(8,6,22,0.3)", "transparent", "rgba(8,6,22,0.78)"]}
-          locations={[0, 0.4, 1]}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
-        <View style={styles.adBadge}>
-          <Text style={styles.adBadgeText}>{lang === "fr" ? "SPONSORISÉ" : "SPONSORED"}</Text>
-        </View>
-        <View style={styles.adControls}>
+        {hasError && (
+          <View style={[styles.error, { backgroundColor: C.card2 }]} pointerEvents="none">
+            <Text style={[styles.caption, { color: C.text }]}>
+              {lang === "fr" ? "Vidéo indisponible" : "Video unavailable"}
+            </Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.details}>
+        <Text style={[styles.sponsored, { color: C.lavender }]}>
+          {lang === "fr" ? "SPONSORISÉ" : "SPONSORED"}
+        </Text>
+        <Text style={[styles.venueName, { color: C.text }]} numberOfLines={2}>{item.venueName}</Text>
+        {item.venueCity ? <Text style={[styles.caption, { color: C.textMuted }]}>{item.venueCity}</Text> : null}
+        <View style={styles.controls}>
           <TouchableOpacity
-            style={styles.adControl}
-            onPress={toggleAudio}
+            style={styles.navButton}
+            onPress={() => isPlaying ? player.pause() : player.play()}
+            accessibilityRole="button"
+            accessibilityLabel={isPlaying ? (lang === "fr" ? "Mettre en pause" : "Pause video") : (lang === "fr" ? "Lire la vidéo" : "Play video")}
+            testID="venue-ad-play-control"
+          >
+            <Ionicons name={isPlaying ? "pause" : "play"} size={22} color={C.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.navButton}
+            onPress={() => { player.muted = !player.muted; }}
             accessibilityRole="button"
             accessibilityLabel={isMuted ? (lang === "fr" ? "Activer le son" : "Turn sound on") : (lang === "fr" ? "Couper le son" : "Mute video")}
             testID="venue-ad-audio-control"
           >
-            <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={18} color="#fff" />
+            <Ionicons name={isMuted ? "volume-mute" : "volume-high"} size={22} color={C.text} />
           </TouchableOpacity>
           <TouchableOpacity
-            style={styles.adControl}
-            onPress={() => { void videoViewRef.current?.enterFullscreen().catch(() => {}); }}
+            style={styles.navButton}
+            onPress={enterFullscreen}
             accessibilityRole="button"
             accessibilityLabel={lang === "fr" ? "Agrandir la vidéo" : "Expand video"}
             testID="venue-ad-fullscreen-control"
           >
-            <Ionicons name="expand-outline" size={17} color="#fff" />
+            <Ionicons name="expand-outline" size={22} color={C.text} />
           </TouchableOpacity>
-        </View>
-        {!isPlaying && !hasError ? (
           <TouchableOpacity
-            style={styles.adPlayButton}
-            onPress={() => player.play()}
-            accessibilityRole="button"
-            accessibilityLabel={lang === "fr" ? "Lire la vidéo" : "Play video"}
-            testID="venue-ad-play-control"
-          >
-            <Ionicons name="play" size={24} color="#fff" />
-          </TouchableOpacity>
-        ) : null}
-        {hasError ? (
-          <View style={styles.adError} pointerEvents="none">
-            <Text style={styles.adErrorText}>{lang === "fr" ? "Vidéo indisponible" : "Video unavailable"}</Text>
-          </View>
-        ) : null}
-        <View style={styles.adContent}>
-          <View style={styles.adTextBlock}>
-            <Text style={styles.adVenueName} numberOfLines={1}>{item.venueName}</Text>
-            {item.venueCity ? <Text style={styles.adVenueCity} numberOfLines={1}>{item.venueCity}</Text> : null}
-          </View>
-          <TouchableOpacity
-            style={styles.adDiscover}
-            onPress={discoverVenue}
-            activeOpacity={0.82}
+            style={styles.discover}
+            onPress={() => safePush(`/venue/api_${item.venueId}`)}
             accessibilityRole="button"
             accessibilityLabel={lang === "fr" ? `Découvrir ${item.venueName}` : `Discover ${item.venueName}`}
             testID="venue-ad-discover"
           >
-            <Text style={styles.adDiscoverText}>{lang === "fr" ? "Découvrir" : "Discover"}</Text>
-            <Ionicons name="arrow-forward" size={15} color="#fff" />
+            <Text style={[styles.caption, { color: C.lavender, fontFamily: Fonts.semiBold }]}>{lang === "fr" ? "Découvrir" : "Discover"}</Text>
+            <Ionicons name="arrow-forward" size={17} color={C.lavender} />
           </TouchableOpacity>
         </View>
+        {fullscreenError && <Text accessibilityRole="alert" style={[styles.caption, { color: C.textMuted }]}>
+          {lang === "fr" ? "Impossible d’ouvrir le plein écran. Réessayez." : "Could not open fullscreen. Try again."}
+        </Text>}
       </View>
     </View>
   );
 }
 
-function HeroSlide({ item, lang, C }: { item: CarouselEvent; lang: string; C: ColorPalette }) {
-  const title = (lang === "fr" ? item.titleFr || item.title : item.title || item.titleFr) ?? "";
-  const dateStr = item.date ? formatDateLocalized(item.date, (lang === "fr" ? "fr" : "en"), { short: true }) : "";
-  const location = [item.venue, item.city].filter(Boolean).join(" · ");
-
-  return (
-    <Pressable
-      style={styles.slideOuter}
-      onPress={() => safePush(`/event/${item.id}`)}
-      android_ripple={{ color: "rgba(255,255,255,0.08)", borderless: false }}
-    >
-      <View style={styles.card}>
-        {/* Image résiliente — retry automatique, skeleton, fallback */}
-        <ResilientImage
-          uri={item.imageUrl}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          placeholderKind="event"
-          fallbackIconSize={48}
-          noSkeleton
-          debugContext="HeroCarousel"
-        />
-
-        {/* Gradient overlay — gentle, bottom-heavy */}
-        <LinearGradient
-          colors={["transparent", "rgba(8,6,22,0.55)", "rgba(8,6,22,0.88)"]}
-          locations={[0.25, 0.6, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* Category badge — top left */}
-        {item.category ? (
-          <View style={styles.categoryBadge}>
-            <Text style={styles.categoryText}>{item.category.toUpperCase()}</Text>
-          </View>
-        ) : null}
-
-        {/* Content — bottom */}
-        <View style={styles.content}>
-          <Text style={styles.title} numberOfLines={2}>{title}</Text>
-
-          <View style={styles.metaRow}>
-            {dateStr ? (
-              <View style={styles.metaItem}>
-                <Ionicons name="calendar-outline" size={12} color="rgba(255,255,255,0.75)" />
-                <Text style={styles.metaText}>{dateStr}</Text>
-              </View>
-            ) : null}
-            {location ? (
-              <View style={styles.metaItem}>
-                <Ionicons name="location-outline" size={12} color="rgba(255,255,255,0.75)" />
-                <Text style={styles.metaText} numberOfLines={1}>{location}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          {/* CTA */}
-          <TouchableOpacity
-            style={styles.cta}
-            onPress={() => safePush(`/event/${item.id}`)}
-            hitSlop={8}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.ctaText}>{lang === "fr" ? "Voir l'événement" : "View event"}</Text>
-            <Ionicons name="arrow-forward" size={12} color="#fff" />
-          </TouchableOpacity>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  root: { position: "relative" },
-
-  slideOuter: {
-    width: SCREEN_W,
-    paddingHorizontal: CARD_MARGIN,
+  activeCard: { borderRadius: 22, overflow: "hidden", borderWidth: 1 },
+  videoFrame: { height: 250, overflow: "hidden" },
+  preview: {
+    minHeight: 403, borderRadius: 22, borderWidth: 1,
+    justifyContent: "center", alignItems: "center", padding: 14, gap: 12,
   },
-
-  card: {
-    width: CARD_WIDTH,
-    height: CARD_HEIGHT,
-    borderRadius: BORDER_RADIUS,
-    overflow: "hidden",
-    backgroundColor: "#1F2447",
-  },
-  adBadge: {
-    position: "absolute",
-    top: 14,
-    left: 14,
-    borderRadius: 18,
-    backgroundColor: "rgba(8,6,22,0.82)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-  },
-  adBadgeText: {
-    ...caption,
-    color: "#fff",
-    fontWeight: "700",
-    letterSpacing: LetterSpacing.wide,
-  },
-  adControls: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-    flexDirection: "row",
-    gap: 8,
-  },
-  adControl: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(8,6,22,0.74)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.16)",
-  },
-  adPlayButton: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    width: 56,
-    height: 56,
-    marginLeft: -28,
-    marginTop: -28,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(8,6,22,0.72)",
-  },
-  adError: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  adErrorText: {
-    ...bodySmall,
-    color: "#fff",
-    backgroundColor: "rgba(8,6,22,0.78)",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-  },
-  adContent: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: 12,
-    padding: 16,
-  },
-  adTextBlock: { flex: 1, gap: 4 },
-  adVenueName: {
-    ...headingMedium,
-    color: "#fff",
-    letterSpacing: LetterSpacing.tight,
-  },
-  adVenueCity: { ...bodySmall, color: "rgba(255,255,255,0.8)" },
-  adDiscover: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.3)",
-    borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-  },
-  adDiscoverText: { ...bodySmall, fontFamily: Fonts.semiBold, color: "#fff" },
-
-  /* Category badge */
-  categoryBadge: {
-    position: "absolute",
-    top: 14,
-    left: 14,
-    backgroundColor: "rgba(181,168,240,0.25)",
-    borderWidth: 1,
-    borderColor: "rgba(181,168,240,0.5)",
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  categoryText: {
-    ...caption,
-    color: "#fff",
-    letterSpacing: LetterSpacing.widest,
-  },
-
-  /* Bottom content */
-  content: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 18,
-    gap: 8,
-  },
-  title: {
-    ...headingMedium,
-    color: "#fff",
-    letterSpacing: LetterSpacing.tight,
-  },
-  metaRow: { flexDirection: "row", gap: 14, flexWrap: "wrap" },
-  metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  metaText: {
-    ...bodySmall,
-    color: "rgba(255,255,255,0.78)",
-  },
-
-  /* CTA button */
-  cta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    backgroundColor: "rgba(255,255,255,0.15)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.3)",
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    marginTop: 2,
-  },
-  ctaText: {
-    fontFamily: Fonts.semiBold,
-    fontSize: FontSize.sm,
-    color: "#fff",
-    letterSpacing: LetterSpacing.wide,
-  },
-
-  /* Pagination dots */
-  dotsRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 12,
-    marginBottom: 2,
-  },
-  dot: {
-    height: 6,
-    borderRadius: 3,
-  },
-
-  /* Empty state */
-  emptyWrap: {
-    marginHorizontal: CARD_MARGIN,
-    height: CARD_HEIGHT,
-    borderRadius: BORDER_RADIUS,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
-  emptyText: {
-    fontFamily: Fonts.medium,
-    fontSize: FontSize.base,
-  },
+  details: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6, gap: 4 },
+  venueName: { fontFamily: Fonts.bold, fontSize: 18, lineHeight: 24 },
+  caption: { fontFamily: Fonts.medium, fontSize: 14, lineHeight: 20 },
+  sponsored: { fontFamily: Fonts.bold, fontSize: 10, letterSpacing: 1.4 },
+  controls: { flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
+  navButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  discover: { marginLeft: "auto", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
+  pagination: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
+  error: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", padding: 16 },
 });

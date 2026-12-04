@@ -17,6 +17,7 @@ import { ResilientImage } from "@/components/common/ResilientImage";
 
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = width * 0.72;
+const UP_IMG = Math.max(96, Math.min(132, Math.round(width * 0.32)));
 
 interface TicketType {
   id: string;
@@ -45,7 +46,7 @@ interface Event {
   ticketTypes?: TicketType[];
 }
 
-export type EventCardVariant = "default" | "horizontal" | "homeCompact" | "homePoster";
+export type EventCardVariant = "default" | "horizontal" | "homeCompact" | "homePoster" | "homeUpcoming";
 
 interface EventCardProps {
   event: Event;
@@ -156,6 +157,53 @@ function makeStyles(C: ColorPalette) {
       alignItems: "center",
       justifyContent: "center",
       alignSelf: "center",
+    },
+
+    // ── homeUpcoming ─────────────────────────────────────────────────────
+    upCard: {
+      flexDirection: "row",
+      backgroundColor: C.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: C.border,
+      padding: 10,
+      gap: 12,
+      marginBottom: 12,
+      marginHorizontal: 6,
+      shadowColor: C.shadow,
+      shadowOpacity: C.isDark ? 0.35 : 0.08,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 2,
+    },
+    upImg: {
+      width: UP_IMG,
+      height: UP_IMG * 1.15,
+      borderRadius: 16,
+      overflow: "hidden",
+      backgroundColor: C.card2,
+    },
+    upInfo: { flex: 1, minWidth: 0, justifyContent: "center", gap: 6, paddingVertical: 2 },
+    upTitle: {
+      fontFamily: Fonts.extraBold,
+      fontSize: FontSize.lg,
+      lineHeight: FontSize.lg * 1.25,
+      color: C.text,
+      letterSpacing: LetterSpacing.tight,
+    },
+    upRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    upDate: { fontFamily: Fonts.bold, fontSize: FontSize.base, color: C.lavender, flexShrink: 1 },
+    upMeta: { fontFamily: Fonts.medium, fontSize: FontSize.base, color: C.textMuted, flexShrink: 1 },
+    upFavBtn: {
+      position: "absolute",
+      top: 6,
+      right: 6,
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(10,8,28,0.5)",
     },
 
     // ── homePoster ───────────────────────────────────────────────────────
@@ -397,6 +445,77 @@ export function EventCard({ event, onPress, horizontal = false, variant, distanc
             </View>
           ) : null}
         </LinearGradient>
+      </TouchableOpacity>
+    );
+  }
+
+  // ── homeUpcoming variant ──────────────────────────────────────────────────
+  if (resolvedVariant === "homeUpcoming") {
+    return (
+      <TouchableOpacity
+        onPress={onPress}
+        activeOpacity={0.85}
+        style={styles.upCard}
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={[safeTitle, formattedDate, event.time, safeLocation].filter(Boolean).join(", ")}
+      >
+        <View style={styles.upImg}>
+          <ResilientImage
+            uri={event.imageUrl}
+            blurhash={event.blurhash}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            placeholderKind="event"
+            fallbackIconSize={30}
+            debugContext="EventCard.homeUpcoming"
+            thumbWidth={280}
+            thumbHeight={320}
+          />
+          {safeCategory ? (
+            <LinearGradient
+              colors={["rgba(8,6,24,0)", "rgba(8,6,24,0.85)"]}
+              style={styles.compactCatBadge}
+              pointerEvents="none"
+            >
+              <Text style={[styles.compactCatText, { fontSize: FontSize.xs }]} numberOfLines={1}>{safeCategory}</Text>
+            </LinearGradient>
+          ) : null}
+          <TouchableOpacity
+            style={styles.upFavBtn}
+            onPress={handleToggleFavorite}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            testID={testID ? `${testID}-fav` : undefined}
+            accessibilityLabel={favLabel}
+            accessibilityRole="togglebutton"
+            accessibilityState={{ checked: fav }}
+          >
+            <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+              <Ionicons name={fav ? "heart" : "heart-outline"} size={18} color={fav ? "#E05C5C" : C.white} />
+            </Animated.View>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.upInfo}>
+          <Text style={styles.upTitle} numberOfLines={3}>{safeTitle}</Text>
+          {formattedDate ? (
+            <View style={styles.upRow}>
+              <Ionicons name="calendar-outline" size={15} color={C.lavender} />
+              <Text style={styles.upDate} numberOfLines={1}>{formattedDate}</Text>
+            </View>
+          ) : null}
+          {event.time ? (
+            <View style={styles.upRow}>
+              <Ionicons name="time-outline" size={15} color={C.textMuted} />
+              <Text style={styles.upMeta} numberOfLines={1}>{event.time}</Text>
+            </View>
+          ) : null}
+          {safeLocation ? (
+            <View style={styles.upRow}>
+              <Ionicons name="location-outline" size={15} color={C.textMuted} />
+              <Text style={styles.upMeta} numberOfLines={2}>{safeLocation}</Text>
+            </View>
+          ) : null}
+        </View>
       </TouchableOpacity>
     );
   }
