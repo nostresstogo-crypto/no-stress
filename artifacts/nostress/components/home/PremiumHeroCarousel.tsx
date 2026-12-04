@@ -16,7 +16,8 @@ import { useColors } from "@/context/AppContext";
 import { Fonts } from "@/constants/typography";
 import { safePush } from "@/lib/navigation";
 
-const GAP = 12;
+// Overlap neighboring cards instead of wasting the side gutters on a gap.
+const CARD_OVERLAP = 22;
 const CARD_HEIGHT = 290;
 
 export interface CarouselVenueAd {
@@ -39,9 +40,9 @@ interface Props {
 export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
   const C = useColors();
   const { width } = useWindowDimensions();
-  // Narrow the centered card enough to reveal the previous and next ad cards.
-  const cardWidth = Math.min(width * 0.82, 620);
-  const stride = cardWidth + GAP;
+  // A wider main video, with neighboring cards tucked behind its rounded edges.
+  const cardWidth = Math.min(width * 0.88, 680);
+  const stride = cardWidth - CARD_OVERLAP;
   const gutter = (width - cardWidth) / 2;
   const [activeIdx, setActiveIdx] = useState(0);
   const [appState, setAppState] = useState(AppState.currentState);
@@ -99,7 +100,6 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
         scrollEnabled={!fullscreen && events.length > 1}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingHorizontal: gutter }}
-        ItemSeparatorComponent={() => <View style={{ width: GAP }} />}
         showsHorizontalScrollIndicator={false}
         snapToInterval={stride}
         decelerationRate="fast"
@@ -123,15 +123,17 @@ export function PremiumHeroCarousel({ events, lang, isVisible = true }: Props) {
         renderItem={({ item, index }) => (
           <Animated.View style={{
             width: cardWidth,
+            marginRight: index < events.length - 1 ? -CARD_OVERLAP : 0,
+            zIndex: index === selectedIndex ? 2 : 1,
             paddingVertical: 10,
             opacity: scrollX.interpolate({
               inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
-              outputRange: [0.72, 1, 0.72], extrapolate: "clamp",
+              outputRange: [0.9, 1, 0.9], extrapolate: "clamp",
             }),
             transform: [
               { scale: scrollX.interpolate({
                 inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],
-                outputRange: [0.92, 1, 0.92], extrapolate: "clamp",
+                 outputRange: [0.98, 1, 0.98], extrapolate: "clamp",
               }) },
               { translateY: scrollX.interpolate({
                 inputRange: [(index - 1) * stride, index * stride, (index + 1) * stride],

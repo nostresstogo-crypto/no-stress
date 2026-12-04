@@ -44,7 +44,19 @@ test("upcoming cards are not re-truncated in low-data mode and follow trending v
 test("the video carousel shows neighboring card edges without a numbered control", () => {
   const carousel = readFileSync(new URL("../../components/home/PremiumHeroCarousel.tsx", import.meta.url), "utf8");
   assert.match(carousel, /contentFit="cover"/);
-  assert.match(carousel, /width \* 0\.82/);
+  assert.match(carousel, /width \* 0\.88/);
+  assert.match(carousel, /marginRight: index < events\.length - 1 \? -CARD_OVERLAP : 0/);
+  assert.match(carousel, /cardWidth - CARD_OVERLAP/);
+  // At phone sizes, the main video is wider AND the exposed neighbor is larger.
+  for (const width of [320, 375, 390, 430]) {
+    const previousWidth = width * 0.82;
+    const currentWidth = width * 0.88;
+    const previousPeek = (width - previousWidth) / 2 - 12 - previousWidth * 0.04;
+    const currentPeek = (width - currentWidth) / 2 + 22 - currentWidth * 0.01;
+    assert.ok(currentWidth > previousWidth);
+    assert.ok(currentPeek > previousPeek);
+    assert.ok(currentPeek >= 36);
+  }
   assert.match(carousel, /opacity: scrollX\.interpolate/);
   assert.match(carousel, /previewVenueName/);
   assert.doesNotMatch(carousel, /selectedIndex \+ 1\} \/ \{events\.length/);
